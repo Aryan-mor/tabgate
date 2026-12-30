@@ -64,7 +64,9 @@ export interface FakeExtension {
 
 /** For tests: the server with an extension that does what the test says. */
 export const startFakeExtension = async (
-  options?: Partial<Pick<ApiOptions, "apps" | "conversations" | "flowProject">>,
+  options?: Partial<
+    Pick<ApiOptions, "apps" | "connectRequests" | "conversations" | "flowProject" | "host">
+  >,
 ): Promise<FakeExtension> => {
   const warnings = createWarningLock();
   const chrome = createChromeJobs(() => [], warnings);

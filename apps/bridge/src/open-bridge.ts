@@ -5,6 +5,10 @@ import { openApiLink, type ApiLink } from "@packages/bridge/api/api-link";
 import { createAppBook, type AppBook } from "@packages/bridge/api/apps/app-book";
 import { createAppFile } from "@packages/bridge/api/apps/app-file";
 import { loadMasterKey } from "@packages/bridge/api/apps/app-key";
+import {
+  createConnectRequests,
+  type ConnectRequests,
+} from "@packages/bridge/api/connect/connect-requests";
 import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
 import { createChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
@@ -16,6 +20,7 @@ import type { PairingStore } from "@packages/bridge/extension-link/pairing";
 import type { TokenStore } from "@packages/bridge/token";
 import { createWarningFile } from "@packages/bridge/warnings/warning-file";
 import { createWarningLock, type WarningLock } from "@packages/bridge/warnings/warning-lock";
+import manifest from "../package.json" with { type: "json" };
 import type { Report } from "./console/report";
 
 export const HOST_NAME = "tabgate";
@@ -38,6 +43,8 @@ export interface Bridge {
   apps: AppBook;
   /** Keeps the keys, so that programs and the extension still fit after the next start. */
   close: () => Promise<void>;
+  /** Where a person allows or denies a program that asks to connect. */
+  connectRequests: ConnectRequests;
   extension: ExtensionLink;
   warnings: WarningLock;
 }
@@ -87,10 +94,18 @@ export const openBridge = async ({
   try {
     const masterKey = await loadMasterKey(masterKeyStore);
     const apps = createAppBook(masterKey, createAppFile(file("apps.json")));
+    const connectRequests = createConnectRequests();
     const api = await openApiLink({
       apps,
+      connectRequests,
       conversations: createConversationFile(file("api-conversations.json")),
       flowProject: createFlowProjectFile(file("api-flow-project.json")),
+      host: {
+        chromeState: () => extension.status().state,
+        readAccounts: accounts.read,
+        version: manifest.version,
+        warnings,
+      },
       hostName: HOST_NAME,
       jobs: chrome.api,
       onActivity: () => {
@@ -116,6 +131,7 @@ export const openBridge = async ({
         await api.close();
         extension.close();
       },
+      connectRequests,
       extension,
       warnings,
     };

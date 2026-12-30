@@ -5,8 +5,14 @@ import { portProblem } from "../port-problem";
 import { createActivity, type ApiActivity } from "./activity";
 import { ApiError, toApiError } from "./api-error";
 import { createAppBook, type AppBook } from "./apps/app-book";
+import { helloRoutes } from "./capabilities/hello";
+import { UNKNOWN_HOST, type HostFacts } from "./capabilities/host-facts";
+import { statusRoutes } from "./capabilities/status";
 import { chatRoutes } from "./chat/chat-routes";
 import { createConversationBook, type ConversationStore } from "./chat/conversations";
+import { createConnectRequests, type ConnectRequests } from "./connect/connect-requests";
+import { connectRoutes, disconnectRoutes } from "./connect/connect-routes";
+import { proveRoutes } from "./connect/prove";
 import { checkCaller, checkLocal, sendError } from "./http";
 import { modelRoutes } from "./models";
 import { rememberFlowProject, type FlowProjectStore } from "./pictures/flow-project";
@@ -26,11 +32,15 @@ export interface ApiDoor {
 export interface ApiOptions {
   /** The connected apps. Without them, only apps that connect while it runs. */
   apps?: AppBook | undefined;
+  /** Who asks for a connection. The host answers there. */
+  connectRequests?: ConnectRequests | undefined;
   conversations?: ConversationStore | undefined;
   /** Where the Flow project of the API is kept. */
   flowProject?: FlowProjectStore | undefined;
   /** The program that listens. It is named when the port is taken. */
   hostName: string;
+  /** What the program around the API tells about itself. */
+  host?: HostFacts | undefined;
   /** The side of the line for requests of programs. */
   jobs: JobDoor;
   /** Runs when a request starts, goes on or ends. */
@@ -45,8 +55,10 @@ export interface ApiOptions {
  */
 export const serveApi = ({
   apps = createAppBook(),
+  connectRequests = createConnectRequests(),
   conversations,
   flowProject,
+  host = UNKNOWN_HOST,
   hostName,
   jobs,
   onActivity,
@@ -57,10 +69,17 @@ export const serveApi = ({
   let isClosing = false;
   const answer = createRunAnswerer({ activity, isClosing: () => isClosing });
 
+  const openRoutes = [
+    ...helloRoutes(hostName, host),
+    ...connectRoutes({ apps, requests: connectRequests }),
+    ...proveRoutes(apps, token),
+  ];
   const keyedRoutes = [
     ...modelRoutes,
     ...chatRoutes({ answer, books: createConversationBook(conversations), jobs }),
     ...pictureRoutes({ answer, jobs, project: rememberFlowProject(flowProject) }),
+    ...statusRoutes(host, activity.read),
+    ...disconnectRoutes(apps),
   ];
 
   const route = async (
@@ -70,6 +89,11 @@ export const serveApi = ({
   ): Promise<void> => {
     checkLocal(request, listening);
     const { pathname } = new URL(request.url ?? "/", `http://${APP_HOST}`);
+    const open = findRoute(openRoutes, request, response, pathname);
+    if (open) {
+      await open();
+      return;
+    }
     // Before the address is looked at, so that a caller without a key learns nothing.
     const caller = checkCaller(request, token, apps);
     const keyed = findRoute(keyedRoutes, request, response, pathname);

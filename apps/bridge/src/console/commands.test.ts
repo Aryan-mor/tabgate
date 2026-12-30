@@ -2,6 +2,7 @@ import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountsFile } from "@packages/bridge/accounts-file";
 import { createAppBook } from "@packages/bridge/api/apps/app-book";
+import { createConnectRequests } from "@packages/bridge/api/connect/connect-requests";
 import { createWarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { Bridge } from "../open-bridge";
 import { readCommands } from "./read-commands";
@@ -39,6 +40,7 @@ beforeEach(() => {
     },
     apps: createAppBook(),
     close: vi.fn(),
+    connectRequests: createConnectRequests(),
     extension: {
       close: vi.fn(),
       port: 0,

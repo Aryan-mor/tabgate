@@ -1,4 +1,9 @@
 export type ApiErrorCode =
+  | "account_not_allowed"
+  | "app_not_found"
+  | "connect_busy"
+  | "connect_denied"
+  | "connect_expired"
   | "context_length_exceeded"
   | "conversation_busy"
   | "conversation_moved_on"
@@ -11,12 +16,22 @@ export type ApiErrorCode =
   | "model_not_found"
   | "not_found"
   | "page_failed"
+  | "permission_missing"
+  | "request_id_used"
+  | "request_not_finished"
+  | "request_not_found"
   | "request_stopped"
   | "server_error"
   | "site_warning"
-  | "unsupported_parameter";
+  | "unsupported_parameter"
+  | "warning_changed";
 
 const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
+  ["account_not_allowed", 403],
+  ["app_not_found", 404],
+  ["connect_busy", 409],
+  ["connect_denied", 403],
+  ["connect_expired", 410],
   ["context_length_exceeded", 400],
   ["conversation_busy", 409],
   ["conversation_moved_on", 400],
@@ -29,11 +44,16 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["model_not_found", 404],
   ["not_found", 404],
   ["page_failed", 422],
+  ["permission_missing", 403],
+  ["request_id_used", 409],
+  ["request_not_finished", 409],
+  ["request_not_found", 404],
   // Not 5xx, or a client that ignores `x-should-retry` would send what the user just stopped again.
   ["request_stopped", 422],
   ["server_error", 500],
   ["site_warning", 403],
   ["unsupported_parameter", 400],
+  ["warning_changed", 409],
 ]);
 
 /**

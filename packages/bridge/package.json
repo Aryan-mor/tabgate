@@ -16,6 +16,7 @@
     "./api/apps/app-book": "./src/api/apps/app-book.ts",
     "./api/apps/app-file": "./src/api/apps/app-file.ts",
     "./api/apps/app-key": "./src/api/apps/app-key.ts",
+    "./api/connect/connect-requests": "./src/api/connect/connect-requests.ts",
     "./api/conversation-file": "./src/api/chat/conversation-file.ts",
     "./api/flow-project-file": "./src/api/pictures/flow-project.ts",
     "./extension-link/chrome-jobs": "./src/extension-link/chrome-jobs.ts",
