@@ -11,6 +11,8 @@ interface ApiLinkOptions extends Omit<ApiOptions, "token"> {
 export interface ApiLink {
   activity: () => ApiActivity;
   close: () => Promise<void>;
+  /** The port in use. Undefined while the API is not on. */
+  port: () => number | undefined;
   /** Makes a new key, so programs with the old one are locked out. Their requests stop. */
   renewToken: () => Promise<DoorStatus>;
   /** What the user gives to a program. Contains the key. Undefined while the API is not on. */
@@ -32,6 +34,7 @@ export const openApiLink = async ({ store, ...options }: ApiLinkOptions): Promis
   return {
     activity: () => current()?.door.activity() ?? { running: undefined, waiting: 0 },
     close,
+    port: () => current()?.door.port,
     renewToken,
     setup: () => {
       const open = current();

@@ -77,8 +77,14 @@ const toPending = ({ code, expiresAt, id, name, permissions }: Entry): PendingRe
   permissions,
 });
 
-/** Requests of apps that want a key. One is open at a time, and only a person answers it. */
-export const createConnectRequests = (clock: () => number = Date.now): ConnectRequests => {
+/**
+ * Requests of apps that want a key. One is open at a time, and only a person answers it. The host
+ * is told of each new one through `onAsk`, so that it can show it.
+ */
+export const createConnectRequests = (
+  clock: () => number = Date.now,
+  onAsk: (request: PendingRequest) => void = () => undefined,
+): ConnectRequests => {
   let entries: Entry[] = [];
   let failures: number[] = [];
   let isBlocked = false;
@@ -149,7 +155,9 @@ export const createConnectRequests = (clock: () => number = Date.now): ConnectRe
         state: "waiting",
       };
       entries = [...entries, entry].slice(-KEPT_REQUESTS);
-      const { code, expiresAt, id } = toPending(entry);
+      const pending = toPending(entry);
+      onAsk(pending);
+      const { code, expiresAt, id } = pending;
       return { code, expiresAt, id };
     },
     deny: (code) => {

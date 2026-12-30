@@ -149,7 +149,7 @@ describe("a warning", () => {
     expect(promptsOf(orders)).toEqual(["api"]);
     expect(gemini(chrome.api, "later").started).toMatchObject({ ok: false });
     expect(gemini(chrome, "later").started).toMatchObject({ ok: false });
-    warnings.unlock("gemini");
+    warnings.lift("gemini");
     expect(gemini(chrome, "looked").started).toMatchObject({ ok: true });
   });
 

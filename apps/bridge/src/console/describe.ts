@@ -24,6 +24,15 @@ export const describeWarnings = (warnings: WarningLock): string[] =>
       ? []
       : [
           `${SITE_NAMES[site]} warned: ${problem}`,
-          `Look at it in ${SITE_NAMES[site]}, then type "unlock ${site}".`,
+          `Look at it in ${SITE_NAMES[site]}, then click Unlock on tabgate's control page.`,
         ];
   });
+
+/** The answer to `unlock`, which only shows the warning. */
+export const UNLOCK_ON_PAGE =
+  "A warning can only be lifted on tabgate's control page. Look at the site in Chrome, then click Unlock there.";
+
+export const NO_WARNING = "There is no warning of this site.";
+
+export const describeRequest = ({ code, name }: { code: string; name: string }): string =>
+  `A program that calls itself "${name}" wants to connect. Code ${code}. Answer on the control page, or with "allow ${code}" or "deny ${code}".`;

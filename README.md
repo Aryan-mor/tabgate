@@ -55,7 +55,8 @@ are `gemini-web` and `flow-image`.
   web addresses of input pictures. Settings that the pages do not have, such as `temperature`, are
   ignored.
 - **Warnings:** when Google warns about limits or unusual activity, all work on that site stops until
-  you look at the site and type `unlock` into tabgate.
+  you look at the site and click **Unlock** on tabgate's control page. No key, program or command can
+  do that.
 
 It listens only on your computer and refuses requests of websites.
 

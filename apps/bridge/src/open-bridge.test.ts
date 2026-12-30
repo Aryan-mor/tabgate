@@ -1,47 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Pairing, PairingStore } from "@packages/bridge/extension-link/pairing";
 import type { TokenStore } from "@packages/bridge/token";
 import { APP_HOST } from "@packages/protocol/address";
-import { openBridge, type Bridge, type BridgeOptions } from "./open-bridge";
+import { createMemoryStore, createTestProgram, type TestProgram } from "./test-bridge";
 
-const createMemoryStore = <Value>() => {
-  let saved: undefined | Value;
-  return {
-    read: () => Promise.resolve(saved),
-    remove: () => {
-      saved = undefined;
-      return Promise.resolve();
-    },
-    write: (value: Value) => {
-      saved = value;
-      return Promise.resolve();
-    },
-  };
-};
-
-let folder: string;
-let masterKeyStore: TokenStore;
-let pairingStore: PairingStore;
-let tokenStore: TokenStore;
-let bridge: Bridge | undefined;
+let program: TestProgram;
 let blocker: Server | undefined;
-
-const open = async (changes: Partial<BridgeOptions> = {}): Promise<Bridge> => {
-  bridge = await openBridge({
-    apiPort: 0,
-    extensionPort: 0,
-    folder,
-    masterKeyStore,
-    pairingStore,
-    tokenStore,
-    ...changes,
-  });
-  return bridge;
-};
 
 const takePort = async (): Promise<number> => {
   const server = createServer();
@@ -52,58 +16,70 @@ const takePort = async (): Promise<number> => {
 };
 
 beforeEach(() => {
-  folder = mkdtempSync(path.join(tmpdir(), "tabgate-"));
-  masterKeyStore = createMemoryStore<string>();
-  pairingStore = createMemoryStore<Pairing>();
-  tokenStore = createMemoryStore<string>();
+  program = createTestProgram();
 });
 
 afterEach(async () => {
-  await bridge?.close();
-  bridge = undefined;
+  await program.close();
   blocker?.close();
   blocker = undefined;
-  rmSync(folder, { force: true, recursive: true });
 });
 
 describe("bridge", () => {
   it("makes a key at the first start and keeps it", async () => {
-    const first = await open();
+    const first = await program.open();
     expect(first.api.status()).toEqual({ state: "on" });
     expect(first.extension.status()).toEqual({ state: "unpaired" });
-    const key = await tokenStore.read();
+    const key = await program.stores.tokenStore.read();
     expect(first.api.setup()).toContain(key);
     await first.close();
-    await open();
-    expect(await tokenStore.read()).toBe(key);
+    await program.open();
+    expect(await program.stores.tokenStore.read()).toBe(key);
   });
 
   it("keeps warnings and accounts over a restart", async () => {
-    const first = await open();
+    const first = await program.open();
     first.warnings.lock("flow", "Unusual activity.");
     first.accounts.write(["someone@example.com"]);
     await first.close();
-    const second = await open();
+    const second = await program.open();
     expect(second.warnings.read("flow")).toBe("Unusual activity.");
     expect(second.accounts.read()).toEqual(["someone@example.com"]);
   });
 
   it("keeps connected apps and their keys over a restart", async () => {
-    const first = await open();
+    const first = await program.open();
     const { key } = first.apps.add("Test app", []);
     await first.close();
-    const second = await open();
+    const second = await program.open();
     expect(second.apps.find(key)?.name).toBe("Test app");
   });
 
-  it.each(["apiPort", "extensionPort"] as const)("says when the %s is taken", async (port) => {
+  it("makes a new token for the commands at each start", async () => {
+    const first = await program.open();
+    const token = await program.stores.controlStore.read();
+    expect(token).toBeDefined();
+    await first.close();
+    await program.open();
+    expect(await program.stores.controlStore.read()).not.toBe(token);
+  });
+
+  it("says which port an older program holds", async () => {
     const taken = await takePort();
-    await expect(open({ [port]: taken })).rejects.toThrow(`port ${taken}`);
+    await expect(program.open({ extensionPort: taken })).rejects.toThrow(
+      `Port ${taken} is taken. Close an older StoryPilot or another tabgate.`,
+    );
+  });
+
+  it.each(["apiPort", "controlPort"] as const)("says when the %s is taken", async (port) => {
+    const taken = await takePort();
+    await expect(program.open({ [port]: taken })).rejects.toThrow(`port ${taken}`);
+    expect(await program.stores.controlStore.read()).toBeUndefined();
   });
 
   it("makes no key when the extension cannot be reached", async () => {
-    await expect(open({ extensionPort: await takePort() })).rejects.toThrow("tabgate");
-    expect(await tokenStore.read()).toBeUndefined();
+    await expect(program.open({ extensionPort: await takePort() })).rejects.toThrow("tabgate");
+    expect(await program.stores.tokenStore.read()).toBeUndefined();
   });
 
   it("does not replace a key that cannot be read", async () => {
@@ -112,14 +88,17 @@ describe("bridge", () => {
       remove: () => Promise.reject(new Error("Not expected.")),
       write: () => Promise.reject(new Error("Not expected.")),
     };
-    await expect(open({ tokenStore: broken })).rejects.toThrow("The keychain is locked.");
+    await expect(program.open({ tokenStore: broken })).rejects.toThrow("The keychain is locked.");
   });
 
-  it("does not start when the key cannot be saved", async () => {
-    const full: TokenStore = {
-      ...createMemoryStore<string>(),
-      write: () => Promise.reject(new Error("The keychain is full.")),
-    };
-    await expect(open({ tokenStore: full })).rejects.toThrow("The keychain is full.");
-  });
+  it.each(["tokenStore", "controlStore"] as const)(
+    "does not start when the %s cannot save",
+    async (store) => {
+      const full: TokenStore = {
+        ...createMemoryStore<string>(),
+        write: () => Promise.reject(new Error("The keychain is full.")),
+      };
+      await expect(program.open({ [store]: full })).rejects.toThrow("The keychain is full.");
+    },
+  );
 });

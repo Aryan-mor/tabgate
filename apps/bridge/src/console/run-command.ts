@@ -1,7 +1,13 @@
 import { SITES, type Site } from "@packages/bridge/warnings/warning-lock";
 import { accountsSchema } from "@packages/protocol/accounts";
 import type { Bridge } from "../open-bridge";
-import { describeActivity, describeExtension, describeWarnings } from "./describe";
+import {
+  describeActivity,
+  describeExtension,
+  describeWarnings,
+  NO_WARNING,
+  UNLOCK_ON_PAGE,
+} from "./describe";
 
 export const HELP = `Commands:
   status               what runs now
@@ -10,7 +16,9 @@ export const HELP = `Commands:
   setup                show what a program needs, with the key
   new key              lock out programs that have the old key
   stop                 stop the request that runs now
-  unlock flow|gemini   lift a warning, after you looked at the site
+  open                 open the control page
+  allow|deny CODE      answer a program that asks to connect
+  unlock flow|gemini   show a warning on the control page, where you can lift it
   accounts [emails]    show or set the Google accounts to use; "accounts all" allows every one
   quit                 close tabgate`;
 
@@ -23,13 +31,17 @@ interface Command {
 
 const isSite = (word: string | undefined): word is Site => SITES.some((site) => site === word);
 
-const unlock = ({ bridge, rest: [site], write }: Command): void => {
+const unlock = async ({ bridge, rest: [site], write }: Command): Promise<void> => {
   if (!isSite(site)) {
     write("Type: unlock flow, or unlock gemini.");
     return;
   }
-  bridge.warnings.unlock(site);
-  write("Unlocked.");
+  if (!bridge.warnings.find(site)) {
+    write(NO_WARNING);
+    return;
+  }
+  write(UNLOCK_ON_PAGE);
+  await bridge.control.showPage(false, site);
 };
 
 const accounts = ({ bridge, rest, write }: Command): void => {
@@ -45,6 +57,17 @@ const accounts = ({ bridge, rest, write }: Command): void => {
   write(saved.length > 0 ? `Accounts: ${saved.join(", ")}` : "Every signed-in account is allowed.");
 };
 
+const answer =
+  (isAllowed: boolean) =>
+  ({ bridge, rest: [code = ""], write }: Command): void => {
+    const requests = bridge.connectRequests;
+    if (isAllowed ? requests.allow(code) : requests.deny(code)) {
+      write(isAllowed ? "Allowed." : "Denied.");
+    } else {
+      write("No request with that code is open.");
+    }
+  };
+
 const renewKey = async ({ bridge, write }: Command): Promise<void> => {
   const door = await bridge.api.renewToken();
   write(
@@ -56,6 +79,11 @@ const renewKey = async ({ bridge, write }: Command): Promise<void> => {
 
 const COMMANDS: Record<string, (command: Command) => Promise<void> | void> = {
   accounts,
+  allow: answer(true),
+  deny: answer(false),
+  open: async ({ bridge }) => {
+    await bridge.control.showPage(true);
+  },
   help: ({ write }) => {
     write(HELP);
   },

@@ -12,30 +12,47 @@ import {
 import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
 import { createProjectFile } from "@packages/bridge/api/projects/project-book";
-import { createChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
+import { createChromeJobs, type ChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
 import {
   openExtensionLink,
   type ExtensionLink,
 } from "@packages/bridge/extension-link/extension-link";
 import type { PairingStore } from "@packages/bridge/extension-link/pairing";
+import { portProblem } from "@packages/bridge/port-problem";
 import type { TokenStore } from "@packages/bridge/token";
 import { createWarningFile } from "@packages/bridge/warnings/warning-file";
 import { createWarningLock, type WarningLock } from "@packages/bridge/warnings/warning-lock";
+import { randomHex } from "@packages/protocol/proof";
 import manifest from "../package.json" with { type: "json" };
+import type { Autostart } from "./autostart/autostart";
 import type { Report } from "./console/report";
+import { serveControl, type ControlServer } from "./control/control-server";
+import type { OpenPage } from "./control/open-page";
+import type { Updates } from "./update/updates";
 
 export const HOST_NAME = "tabgate";
 
 export interface BridgeOptions {
   apiPort: number;
+  autostart: Autostart;
+  controlPort: number;
+  /** Where the commands of this user find the token of the control API. */
+  controlStore: TokenStore;
+  extensionFolder?: string | undefined;
   extensionPort: number;
   /** Where everything but the secrets is kept. */
   folder: string;
   /** Keeps the key from which the keys of connected apps are made. */
   masterKeyStore: TokenStore;
+  openPage: OpenPage;
+  /** Where the built control page is. */
+  pageFolder: string;
   pairingStore: PairingStore;
   report?: Report | undefined;
+  /** Ends the program, when the person asks for it on the page or with a command. */
+  shutdown: () => void;
   tokenStore: TokenStore;
+  updates: Updates;
 }
 
 export interface Bridge {
@@ -46,20 +63,80 @@ export interface Bridge {
   close: () => Promise<void>;
   /** Where a person allows or denies a program that asks to connect. */
   connectRequests: ConnectRequests;
+  control: ControlServer;
   extension: ExtensionLink;
   warnings: WarningLock;
 }
 
-/** Starts the door for the extension and the one for programs. Rejects when one cannot open. */
-export const openBridge = async ({
-  apiPort,
-  extensionPort,
-  folder,
-  masterKeyStore,
-  pairingStore,
-  report,
-  tokenStore,
-}: BridgeOptions): Promise<Bridge> => {
+/** An older StoryPilot listens for its extension on the same port, so it is named. */
+const extensionProblem = (problem: string, port: number): string => {
+  const taken = portProblem(Object.assign(new Error(), { code: "EADDRINUSE" }), port, HOST_NAME);
+  return problem === taken.message
+    ? `Port ${port} is taken. Close an older StoryPilot or another tabgate.`
+    : problem;
+};
+
+const openExtension = async (
+  { extensionPort, pairingStore, report }: BridgeOptions,
+  onConnected: ChromeJobs["onConnected"],
+): Promise<ExtensionLink> => {
+  const extension = await openExtensionLink({
+    hostName: HOST_NAME,
+    onConnected,
+    onStatus: (next) => {
+      report?.extension(next);
+    },
+    port: extensionPort,
+    store: pairingStore,
+  });
+  const status = extension.status();
+  if (status.state === "unavailable") {
+    throw new Error(extensionProblem(status.problem, extensionPort));
+  }
+  return extension;
+};
+
+const turnOn = async (api: ApiLink): Promise<void> => {
+  const door = api.status().state === "on" ? api.status() : await api.turnOn();
+  if (door.state === "unavailable") {
+    await api.close();
+    throw new Error(door.problem);
+  }
+};
+
+/** Opens the control page server, and only then tells the commands its token. */
+const openControl = async (
+  options: BridgeOptions,
+  parts: Pick<Bridge, "accounts" | "api" | "apps" | "connectRequests" | "extension" | "warnings">,
+): Promise<ControlServer> => {
+  const { autostart, controlPort, controlStore, extensionFolder, shutdown, updates } = options;
+  const cliToken = randomHex();
+  const control = await serveControl({
+    cliToken,
+    controlled: {
+      ...parts,
+      autostart,
+      extensionFolder,
+      shutdown,
+      updates,
+      version: manifest.version,
+    },
+    openPage: options.openPage,
+    pageFolder: options.pageFolder,
+    port: controlPort,
+  });
+  try {
+    await controlStore.write(cliToken);
+  } catch (error) {
+    await control.close();
+    throw error;
+  }
+  return control;
+};
+
+/** Starts the doors for the extension, for programs and for the person. Rejects when one cannot. */
+export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
+  const { apiPort, folder, masterKeyStore, report, tokenStore } = options;
   mkdirSync(folder, { recursive: true });
   const file = (name: string): string => path.join(folder, name);
   const accounts = createAccountsFile(
@@ -72,31 +149,24 @@ export const openBridge = async ({
   const chrome = createChromeJobs(
     accounts.read,
     warnings,
-    (site) => `type "unlock ${site}" where tabgate runs`,
+    () => "click Unlock on tabgate's control page",
   );
 
   // Before the API, so that a second tabgate stops here and makes no key.
-  const extension = await openExtensionLink({
-    hostName: HOST_NAME,
-    onConnected: chrome.onConnected,
-    onStatus: (next) => {
-      report?.extension(next);
-    },
-    port: extensionPort,
-    store: pairingStore,
-  });
-  const status = extension.status();
-  if (status.state === "unavailable") {
-    throw new Error(status.problem);
-  }
+  const extension = await openExtension(options, chrome.onConnected);
 
-  // Set once the API is open. No request can arrive before that.
+  // Set once the API and the control page are open. No request can arrive before that.
   let showActivity = (): void => undefined;
+  let showConnectPage = (): void => undefined;
+  let api: ApiLink | undefined;
   try {
     const masterKey = await loadMasterKey(masterKeyStore);
     const apps = createAppBook(masterKey, createAppFile(file("apps.json")));
-    const connectRequests = createConnectRequests();
-    const api = await openApiLink({
+    const connectRequests = createConnectRequests(Date.now, (request) => {
+      report?.connect(request);
+      showConnectPage();
+    });
+    const opened = await openApiLink({
       apps,
       connectRequests,
       conversations: createConversationFile(file("api-conversations.json")),
@@ -116,28 +186,30 @@ export const openBridge = async ({
       port: apiPort,
       store: tokenStore,
     });
-    const door = api.status().state === "on" ? api.status() : await api.turnOn();
-    if (door.state === "unavailable") {
-      await api.close();
-      throw new Error(door.problem);
-    }
+    api = opened;
+    await turnOn(opened);
     showActivity = () => {
-      report?.activity(api.activity());
+      report?.activity(opened.activity());
+    };
+    const parts = { accounts, api: opened, apps, connectRequests, extension, warnings };
+    const control = await openControl(options, parts);
+    showConnectPage = () => {
+      // Without a browser the person still has the commands.
+      control.showPage(false).catch(() => undefined);
     };
     return {
-      accounts,
-      api,
-      apps,
+      ...parts,
       close: async () => {
         // Before the connection, so that the orders to stop still reach the extension.
-        await api.close();
+        await opened.close();
         extension.close();
+        // Last, so that a command that waits for the end sees it only when the ports are free.
+        await control.close();
       },
-      connectRequests,
-      extension,
-      warnings,
+      control,
     };
   } catch (error) {
+    await api?.close();
     extension.close();
     throw error;
   }

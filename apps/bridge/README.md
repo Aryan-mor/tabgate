@@ -43,7 +43,7 @@ You type them into the running tabgate. Without a terminal it serves programs bu
 | `setup`                | Shows what a program needs. **It contains the key**                       |
 | `new key`              | Locks out programs that have the old key                                  |
 | `stop`                 | Stops the request that runs now                                           |
-| `unlock flow`/`gemini` | Lifts a warning, after you looked at the site                             |
+| `unlock flow`/`gemini` | Opens the control page at a warning. Only a click there lifts it          |
 | `accounts <emails>`    | The Google accounts to use, in order. `accounts all` allows every account |
 | `quit`                 | Closes tabgate. The key and the pairing stay                              |
 
@@ -52,7 +52,7 @@ You type them into the running tabgate. Without a terminal it serves programs bu
 - Ask Gemini for the answer in one code block. Only the longest code block comes back.
 - One request runs at a time. Give your program a timeout of 30 minutes and no repeats.
 - When Google warns about limits or unusual activity, all work on that site stops until you look at
-  the site and type `unlock`.
+  the site and click **Unlock** on tabgate's control page. No key, program or command can do that.
 - The extension connects to one program at a time, on port 47650. StoryPilot uses the same one, so
   close StoryPilot first and turn its extension off. Moving from one to the other needs a new pairing code.
 - The key and the pairing secret are in the keychain of your system. Any program that runs as you can

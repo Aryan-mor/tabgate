@@ -31,6 +31,7 @@ beforeEach(() => {
     api: {
       activity: () => ({ running: undefined, waiting: 0 }),
       close: vi.fn(),
+      port: () => 1,
       renewToken: vi.fn(() => Promise.resolve({ state: "on" as const })),
       setup: () => "Base URL: here",
       status: () => ({ state: "on" }),
@@ -41,6 +42,7 @@ beforeEach(() => {
     apps: createAppBook(),
     close: vi.fn(),
     connectRequests: createConnectRequests(),
+    control: { close: vi.fn(), port: 0, showPage: vi.fn(() => Promise.resolve()) },
     extension: {
       close: vi.fn(),
       port: 0,
@@ -69,13 +71,19 @@ describe("commands", () => {
     expect(bridge.api.renewToken).toHaveBeenCalledOnce();
   });
 
-  it("lifts the warning of the named site only", async () => {
+  it("never lifts a warning, but shows it on the control page", async () => {
     bridge.warnings.lock("flow", "Unusual activity.");
     await run("unlock");
     await run("unlock gemini");
-    expect(bridge.warnings.read("flow")).toBeDefined();
+    expect(bridge.control.showPage).not.toHaveBeenCalled();
     await run("unlock flow");
-    expect(bridge.warnings.read("flow")).toBeUndefined();
+    expect(bridge.warnings.read("flow")).toBeDefined();
+    expect(bridge.control.showPage).toHaveBeenCalledExactlyOnceWith(false, "flow");
+    expect(written).toEqual([
+      "Type: unlock flow, or unlock gemini.",
+      "There is no warning of this site.",
+      "A warning can only be lifted on tabgate's control page. Look at the site in Chrome, then click Unlock there.",
+    ]);
   });
 
   it("saves only email addresses as accounts", async () => {
@@ -85,6 +93,15 @@ describe("commands", () => {
     expect(bridge.accounts.read()).toHaveLength(2);
     await run("accounts all");
     expect(bridge.accounts.read()).toEqual([]);
+  });
+
+  it("answers a program that asks to connect, and opens the page", async () => {
+    const { code } = bridge.connectRequests.ask({ challenge: "a", name: "App", permissions: [] });
+    await run("allow none");
+    await run(`allow ${code}`);
+    await run("open");
+    expect(written).toEqual(["No request with that code is open.", "Allowed."]);
+    expect(bridge.control.showPage).toHaveBeenCalledWith(true);
   });
 
   it("answers an unknown word and writes a failure", async () => {

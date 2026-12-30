@@ -1,0 +1,17 @@
+{
+  "name": "@packages/control-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "exports": {
+    "./address": "./src/address.ts",
+    "./requests": "./src/requests.ts",
+    "./view": "./src/view.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

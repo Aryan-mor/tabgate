@@ -27,7 +27,7 @@ export interface WarningLock {
   /** What the site warned about, until a person looked at it. */
   read: (site: Site) => string | undefined;
   /** Only after a person's click on the host's own page or window. Never for another program. */
-  unlock: (site: Site) => void;
+  lift: (site: Site) => void;
 }
 
 export const createWarningLock = (
@@ -52,7 +52,7 @@ export const createWarningLock = (
       onChange();
     },
     read: (site) => warnings.get(site)?.message,
-    unlock: (site) => {
+    lift: (site) => {
       if (warnings.delete(site)) {
         save();
         onChange();

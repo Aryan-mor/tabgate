@@ -23,7 +23,7 @@ describe("warning lock", () => {
     open().lock("flow", "Unusual activity");
     expect(open().read("flow")).toBe("Unusual activity");
     expect(open().read("gemini")).toBeUndefined();
-    open().unlock("flow");
+    open().lift("flow");
     expect(open().read("flow")).toBeUndefined();
   });
 
@@ -47,7 +47,7 @@ describe("the id of a warning", () => {
     open().lock("flow", "Unusual activity");
     const first = open().find("flow");
     expect(open().find("flow")).toEqual(first);
-    open().unlock("flow");
+    open().lift("flow");
     open().lock("flow", "Unusual activity");
     expect(open().find("flow")?.id).not.toBe(first?.id);
   });
