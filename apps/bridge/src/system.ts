@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { tokenSchema } from "@packages/bridge/token";
 import manifest from "../package.json" with { type: "json" };
 import { createAutostart, type Autostart } from "./autostart/autostart";
-import { dataFolder } from "./data-folder";
+import { dataFolder, legacyStoryPilotWarningsFile } from "./data-folder";
 import { detectInstallation } from "./install/installation";
 import { packagePaths, type PackagePaths } from "./install/paths";
 import { createUserPath, type UserPath } from "./install/user-path";
@@ -19,6 +19,7 @@ export interface System {
   autostart: Autostart;
   controlStore: ReturnType<typeof createKeychainStore<typeof tokenSchema>>;
   folder: string;
+  legacyWarningsFile: string;
   paths: PackagePaths;
   ports: Ports;
   scriptFile: string;
@@ -39,6 +40,7 @@ export const createSystem = (moduleUrl: string): System => {
     }),
     controlStore: createKeychainStore("control", tokenSchema),
     folder,
+    legacyWarningsFile: legacyStoryPilotWarningsFile(),
     paths,
     ports: readPorts(),
     scriptFile,

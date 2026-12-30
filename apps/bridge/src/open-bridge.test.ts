@@ -1,4 +1,6 @@
+import { writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TokenStore } from "@packages/bridge/token";
 import { APP_HOST } from "@packages/protocol/address";
@@ -45,6 +47,13 @@ describe("bridge", () => {
     const second = await program.open();
     expect(second.warnings.read("flow")).toBe("Unusual activity.");
     expect(second.accounts.read()).toEqual(["someone@example.com"]);
+  });
+
+  it("takes over the warnings of an older StoryPilot", async () => {
+    const legacyWarningsFile = path.join(program.folder, "story-pilot.json");
+    writeFileSync(legacyWarningsFile, JSON.stringify({ flow: "Unusual activity." }));
+    const bridge = await program.open({ legacyWarningsFile });
+    expect(bridge.warnings.read("flow")).toBe("Unusual activity.");
   });
 
   it("keeps connected apps and their keys over a restart", async () => {

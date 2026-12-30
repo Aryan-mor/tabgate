@@ -64,6 +64,12 @@ open it.
 
 The extension connects to one program at a time, on port 47650.
 
+## Coming from StoryPilot
+
+Close StoryPilot 0.1.13 or older, because it uses the same port for the extension. At its first
+start tabgate takes over the warnings that StoryPilot had saved. A site with a warning stays paused
+until you click **Unlock** on tabgate's control page. StoryPilot's file is not changed.
+
 ## Start when you sign in
 
 Off by default. Turn it on under **Settings** on the control page, or:

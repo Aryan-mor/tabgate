@@ -76,6 +76,7 @@ export const serve = async (system: System, write: (text: string) => void): Prom
       extensionFolder: system.paths.extensionFolder,
       extensionPort: system.ports.extension,
       folder: system.folder,
+      legacyWarningsFile: system.legacyWarningsFile,
       masterKeyStore: createKeychainStore("master-key", tokenSchema),
       openPage: createPageOpener(runProgram),
       pageFolder: system.paths.controlFolder,

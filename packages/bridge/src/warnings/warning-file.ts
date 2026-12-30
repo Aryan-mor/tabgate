@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { z } from "zod";
 import { readJsonFile, writeJsonFile } from "../json-file";
 import { SITE_NAMES, SITES, type Site, type SiteWarning, type WarningStore } from "./warning-lock";
@@ -21,8 +22,7 @@ const unreadable = (site: Site): [Site, SiteWarning] => [
   ),
 ];
 
-/** Keeps the warnings in a JSON file. A file that cannot be read locks every site. */
-export const createWarningFile = (file: string): WarningStore => ({
+const jsonStore = (file: string): WarningStore => ({
   read: () => {
     try {
       const saved = readJsonFile(file, fileSchema) ?? {};
@@ -43,3 +43,30 @@ export const createWarningFile = (file: string): WarningStore => ({
     writeJsonFile(file, Object.fromEntries(warnings));
   },
 });
+
+/** Written even when empty: the file then exists, and the other one is never read again. */
+const importWarnings = (from: string, to: WarningStore): void => {
+  try {
+    to.write(jsonStore(from).read());
+  } catch {
+    // Nothing was saved, so the next start imports again.
+  }
+};
+
+/**
+ * Keeps the warnings in a JSON file. A file that cannot be read locks every site.
+ *
+ * While `file` does not exist, the warnings of `importFrom` are taken over. That file is only read.
+ */
+export const createWarningFile = (
+  file: string,
+  { importFrom }: { importFrom?: string | undefined } = {},
+): WarningStore => {
+  const store = jsonStore(file);
+  if (importFrom === undefined || existsSync(file) || !existsSync(importFrom)) {
+    return store;
+  }
+  importWarnings(importFrom, store);
+  // Until the import is saved, the warnings are still those of the other file.
+  return { read: () => jsonStore(existsSync(file) ? file : importFrom).read(), write: store.write };
+};

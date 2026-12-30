@@ -42,6 +42,8 @@ export interface BridgeOptions {
   extensionPort: number;
   /** Where everything but the secrets is kept. */
   folder: string;
+  /** The warnings of an older StoryPilot, taken over at the first start. */
+  legacyWarningsFile?: string | undefined;
   /** Keeps the key from which the keys of connected apps are made. */
   masterKeyStore: TokenStore;
   openPage: OpenPage;
@@ -143,7 +145,10 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
     file("google-accounts.json"),
     'The list of Google accounts cannot be read. Type "accounts" with the addresses to save it again.',
   );
-  const warnings: WarningLock = createWarningLock(createWarningFile(file("warnings.json")), () => {
+  const warningFile = createWarningFile(file("warnings.json"), {
+    importFrom: options.legacyWarningsFile,
+  });
+  const warnings: WarningLock = createWarningLock(warningFile, () => {
     report?.warnings(warnings);
   });
   const chrome = createChromeJobs(

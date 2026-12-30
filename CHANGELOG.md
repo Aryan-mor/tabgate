@@ -29,6 +29,8 @@ The first release of tabgate as a program of its own. Before, it ran inside Stor
 
 - Close StoryPilot 0.1.13 or older, because it uses the same port for the extension.
 - Pair the Chrome extension again.
+- At its first start tabgate takes over the warnings that StoryPilot had saved. A site with a warning
+  stays paused until you click **Unlock** on tabgate's control page.
 
 ### Known limits
 
