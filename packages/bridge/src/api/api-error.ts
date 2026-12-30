@@ -56,6 +56,9 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["warning_changed", 409],
 ]);
 
+/** Every code that an answer can carry. */
+export const ERROR_CODES: readonly ApiErrorCode[] = [...STATUS.keys()];
+
 /**
  * The OpenAI libraries repeat a failed request by themselves, which here could send a message a
  * second time. So only these, where nothing was sent, may be repeated.

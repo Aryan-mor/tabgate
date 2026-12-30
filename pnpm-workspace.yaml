@@ -2,6 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
   - "packaging/*"
+  - "docs/examples"
 allowBuilds:
   esbuild: true
 minimumReleaseAgeStrict: true

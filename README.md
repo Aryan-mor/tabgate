@@ -28,7 +28,10 @@ node apps/bridge/dist/tabgate.js
 2. Type `pair` into tabgate and enter the code in the popup of the extension.
 3. Type `setup` to see the address, the key and a Python example.
 
-The commands of the program are in [apps/bridge/README.md](apps/bridge/README.md).
+**The guide** starts at [docs/guide/01-install.md](docs/guide/01-install.md). It covers
+[connecting your program](docs/guide/02-connect-an-app.md) with one click,
+[first requests](docs/guide/03-first-request.md) and the [reference](docs/guide/10-reference.md). The
+commands of the program are also in [apps/bridge/README.md](apps/bridge/README.md).
 
 ## The API
 
@@ -62,15 +65,20 @@ It listens only on your computer and refuses requests of websites.
 
 ## What is here
 
-| Folder              | What it is                                                          |
-| ------------------- | ------------------------------------------------------------------- |
-| `apps/bridge`       | tabgate, the program in your terminal                               |
-| `apps/extension`    | The Chrome extension                                                |
-| `packages/bridge`   | The connection to the extension, the jobs and the API, for any host |
-| `packages/protocol` | The messages between the extension and the program                  |
+| Folder                 | What it is                                                   |
+| ---------------------- | ------------------------------------------------------------ |
+| `apps/bridge`          | tabgate, the program                                         |
+| `apps/control`         | Its control page                                             |
+| `apps/extension`       | The Chrome extension                                         |
+| `packages/bridge`      | The connection to the extension, the jobs and the API        |
+| `packages/control-api` | What the control page, the commands and the program exchange |
+| `packages/protocol`    | The messages between the extension and the program           |
+| `packaging/windows`    | The portable folder and the installer                        |
+| `docs`                 | The guide and its tested examples                            |
 
-tabgate comes from StoryPilot, a desktop app whose extension speaks the same protocol. Both use port
-47650, so run only one of the two programs and turn on only one of the two extensions.
+tabgate is a program of its own. Other programs, such as StoryPilot, connect to it over HTTP. An
+older StoryPilot with its own extension uses port 47650 too, so run only one of the two and turn on
+only one of the two extensions.
 
 ## License
 

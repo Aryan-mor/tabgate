@@ -32,12 +32,17 @@ Then add the extension to Chrome: open `chrome://extensions`, turn on **Develope
 Type `setup` to see the address, the key and a Python example. tabgate has to stay open, with Chrome,
 while your program uses it.
 
+The full guide is in [docs/guide](../../docs/guide/01-install.md), with the
+[commands of the command line](../../docs/guide/01-install.md#commands) such as `tabgate open`.
+
 ## Commands
 
 You type them into the running tabgate. Without a terminal it serves programs but takes no commands.
 
 | Command                | What it does                                                              |
 | ---------------------- | ------------------------------------------------------------------------- |
+| `open`                 | Opens the control page                                                    |
+| `allow`/`deny CODE`    | Answers a program that asks to connect                                    |
 | `status`               | Shows what runs now, how many wait and any warning                        |
 | `pair`, `unpair`       | Gives a pairing code, or forgets the extension                            |
 | `setup`                | Shows what a program needs. **It contains the key**                       |
@@ -53,8 +58,8 @@ You type them into the running tabgate. Without a terminal it serves programs bu
 - One request runs at a time. Give your program a timeout of 30 minutes and no repeats.
 - When Google warns about limits or unusual activity, all work on that site stops until you look at
   the site and click **Unlock** on tabgate's control page. No key, program or command can do that.
-- The extension connects to one program at a time, on port 47650. StoryPilot uses the same one, so
-  close StoryPilot first and turn its extension off. Moving from one to the other needs a new pairing code.
+- The extension connects to one program at a time, on port 47650. An older StoryPilot with its built-in
+  extension uses the same one, so close it first and turn its extension off. Moving from one to the other needs a new pairing code.
 - The key and the pairing secret are in the keychain of your system. Any program that runs as you can
   read them there. Ids of chats, hashes of messages and your list of accounts are in
   `%APPDATA%\tabgate` (Windows), `~/Library/Application Support/tabgate` (macOS) or

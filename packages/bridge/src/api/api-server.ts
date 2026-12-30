@@ -5,23 +5,15 @@ import { portProblem } from "../port-problem";
 import { createActivity, type ApiActivity } from "./activity";
 import { ApiError, toApiError } from "./api-error";
 import { createAppBook, type AppBook } from "./apps/app-book";
-import { helloRoutes } from "./capabilities/hello";
 import { UNKNOWN_HOST, type HostFacts } from "./capabilities/host-facts";
-import { statusRoutes } from "./capabilities/status";
-import { chatRoutes } from "./chat/chat-routes";
 import { createConversationBook, type ConversationStore } from "./chat/conversations";
 import { createConnectRequests, type ConnectRequests } from "./connect/connect-requests";
-import { connectRoutes, disconnectRoutes } from "./connect/connect-routes";
-import { proveRoutes } from "./connect/prove";
 import { checkCaller, checkLocal, sendError } from "./http";
-import { modelRoutes } from "./models";
 import { rememberFlowProject, type FlowProjectStore } from "./pictures/flow-project";
-import { pictureRoutes } from "./pictures/picture-routes";
 import { createProjectBook, type ProjectStore } from "./projects/project-book";
-import { projectRoutes } from "./projects/project-routes";
 import { createRequestBook, type RequestTimes } from "./requests/request-book";
-import { requestRoutes } from "./requests/request-routes";
 import { findRoute } from "./route";
+import { createRoutes } from "./routes";
 import { createRunAnswerer } from "./run-answerer";
 
 export interface ApiDoor {
@@ -81,25 +73,20 @@ export const serveApi = ({
   const projectBook = createProjectBook(projects);
   const answer = createRunAnswerer({ activity, isClosing: () => isClosing, requests });
 
-  const openRoutes = [
-    ...helloRoutes(hostName, host),
-    ...connectRoutes({ apps, requests: connectRequests }),
-    ...proveRoutes(apps, token),
-  ];
-  const keyedRoutes = [
-    ...modelRoutes,
-    ...chatRoutes({ answer, books: createConversationBook(conversations), jobs }),
-    ...pictureRoutes({
-      answer,
-      jobs,
-      project: rememberFlowProject(flowProject),
-      projects: projectBook,
-    }),
-    ...projectRoutes(projectBook),
-    ...requestRoutes(requests),
-    ...statusRoutes(host, activity.read),
-    ...disconnectRoutes(apps),
-  ];
+  const { keyed: keyedRoutes, open: openRoutes } = createRoutes({
+    activity: activity.read,
+    answer,
+    apps,
+    books: createConversationBook(conversations),
+    connectRequests,
+    flowProject: rememberFlowProject(flowProject),
+    host,
+    hostName,
+    jobs,
+    projects: projectBook,
+    requests,
+    token,
+  });
 
   const route = async (
     request: IncomingMessage,
