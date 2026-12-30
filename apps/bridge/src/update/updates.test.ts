@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Installation } from "../install/installation";
 import { verifyChecksum } from "./checksum";
-import { LATEST_RELEASE_URL, type Fetch } from "./releases";
+import { LATEST_RELEASE_URL, REPO_URL, type Fetch } from "./releases";
 import { createUpdateFile } from "./update-file";
 import { CHECK_INTERVAL_MS, createUpdates, installerName } from "./updates";
 import { compareVersions } from "./version";
@@ -97,6 +97,21 @@ describe("updates", () => {
     expect(broken.view().problem).toContain("500");
   });
 
+  it("reports no update, not a problem, when the repository has no release yet", async () => {
+    const answers: Record<string, number> = { [LATEST_RELEASE_URL]: 404, [REPO_URL]: 200 };
+    const fetcher: Fetch = (url) => Promise.resolve(new Response("", { status: answers[url] }));
+    const noRelease = updates(fetcher);
+    await noRelease.check();
+    expect(noRelease.view()).toMatchObject({ available: null, problem: null });
+  });
+
+  it("reports a problem when the repository itself cannot be reached", async () => {
+    const fetcher: Fetch = () => Promise.resolve(new Response("", { status: 404 }));
+    const missingRepo = updates(fetcher);
+    await missingRepo.check();
+    expect(missingRepo.view().problem).toContain("404");
+  });
+
   it("checks once a day, unless turned off", async () => {
     const fetcher = vi.fn(github());
     const daily = updates(fetcher);
@@ -120,6 +135,13 @@ describe("updates", () => {
     await expect(updates(github("another file")).install()).rejects.toThrow("damaged");
     expect(launch).not.toHaveBeenCalled();
     expect(readdirSync(folder)).toEqual(["updates.json"]);
+  });
+
+  it("refuses to install when the repository has no release yet", async () => {
+    const answers: Record<string, number> = { [LATEST_RELEASE_URL]: 404, [REPO_URL]: 200 };
+    const fetcher: Fetch = (url) => Promise.resolve(new Response("", { status: answers[url] }));
+    await expect(updates(fetcher).install()).rejects.toThrow("newest version");
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("leaves a copy that was not installed alone", async () => {

@@ -81,10 +81,11 @@ export const createUpdates = ({
   const newer = (version: string | null): string | null =>
     version !== null && compareVersions(version, current) > 0 ? version : null;
 
-  const look = async (): Promise<Release> => {
+  /** `null` when the repository has no published release yet; not an error. */
+  const look = async (): Promise<Release | null> => {
     file.write({ checkedAt: Math.floor(clock() / 1000) });
     const release = await fetchLatestRelease(fetcher);
-    file.write({ available: newer(release.version) });
+    file.write({ available: release ? newer(release.version) : null });
     problem = null;
     return release;
   };
@@ -114,7 +115,7 @@ export const createUpdates = ({
         throw new Error("This copy was not installed. Download the new version from GitHub.");
       }
       const release = await look();
-      if (!newer(release.version)) {
+      if (!release || !newer(release.version)) {
         throw new Error("This is the newest version.");
       }
       await launch(await downloadInstaller(fetcher, release, downloadRoot), []);

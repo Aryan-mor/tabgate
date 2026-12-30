@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { isVersion } from "./version";
 
-export const LATEST_RELEASE_URL = "https://api.github.com/repos/Aryan-mor/tabgate/releases/latest";
+export const REPO_URL = "https://api.github.com/repos/Aryan-mor/tabgate";
+export const LATEST_RELEASE_URL = `${REPO_URL}/releases/latest`;
 const DOWNLOAD_PREFIX = "https://github.com/Aryan-mor/tabgate/releases/download/";
 /** Names the program and nothing about the person. */
 const HEADERS = { "User-Agent": "tabgate" };
@@ -43,8 +44,35 @@ export const download = async (
   return response;
 };
 
-export const fetchLatestRelease = async (fetcher: Fetch): Promise<Release> => {
-  const response = await download(fetcher, LATEST_RELEASE_URL);
+/** Whether the repository itself answers, as opposed to a release of it. */
+const repoIsReachable = async (fetcher: Fetch): Promise<boolean> => {
+  try {
+    const response = await fetcher(REPO_URL, {
+      headers: HEADERS,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * `null` means the repository exists but has no published release yet, which is not an error.
+ * GitHub answers 404 for that case and for a missing or private repository alike, so a 404 is
+ * only treated as "no release" once the repository itself is confirmed reachable.
+ */
+export const fetchLatestRelease = async (fetcher: Fetch): Promise<Release | null> => {
+  const response = await fetcher(LATEST_RELEASE_URL, {
+    headers: HEADERS,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404 && (await repoIsReachable(fetcher))) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`GitHub answered ${response.status}.`);
+  }
   const release = releaseSchema.parse(await response.json());
   return {
     assets: new Map(release.assets.map((asset) => [asset.name, asset.browser_download_url])),
