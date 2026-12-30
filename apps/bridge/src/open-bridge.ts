@@ -11,6 +11,7 @@ import {
 } from "@packages/bridge/api/connect/connect-requests";
 import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
+import { createProjectFile } from "@packages/bridge/api/projects/project-book";
 import { createChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
 import {
   openExtensionLink,
@@ -100,6 +101,7 @@ export const openBridge = async ({
       connectRequests,
       conversations: createConversationFile(file("api-conversations.json")),
       flowProject: createFlowProjectFile(file("api-flow-project.json")),
+      projects: createProjectFile(file("projects.json")),
       host: {
         chromeState: () => extension.status().state,
         readAccounts: accounts.read,

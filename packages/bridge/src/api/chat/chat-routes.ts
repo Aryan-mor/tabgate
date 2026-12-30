@@ -4,6 +4,7 @@ import { readBody, sendJson } from "../http";
 import type { Route } from "../route";
 import type { Plan } from "../run";
 import type { AnswerRun } from "../run-answerer";
+import { readTabgateHeaders, type TabgateHeaders } from "../tabgate-headers";
 import { planChatCompletion } from "./chat-completions";
 import { createConversation, readConversation } from "./conversation-routes";
 import type { ConversationBook, ConversationBooks } from "./conversations";
@@ -18,14 +19,20 @@ interface ChatRouteOptions {
   jobs: JobDoor;
 }
 
-type Planner = (jobs: JobDoor, book: ConversationBook, body: string) => Plan;
+type Planner = (
+  jobs: JobDoor,
+  book: ConversationBook,
+  body: string,
+  headers: TabgateHeaders,
+) => Plan;
 
 export const chatRoutes = ({ answer, books, jobs }: ChatRouteOptions): Route<[Caller]>[] => {
   const ask = (path: string, plan: Planner): Route<[Caller]> => ({
     handle: async ({ pathname, request, response }, { appId }) => {
       const bytes = await readBody(request, MAX_CHAT_BODY_BYTES);
-      const asked = { appId, bytes, pathname, response };
-      answer(asked, plan(jobs, books.forApp(appId), bytes.toString("utf8")));
+      const headers = readTabgateHeaders(request.headers);
+      const asked = { appId, bytes, headers, pathname, response };
+      answer(asked, plan(jobs, books.forApp(appId), bytes.toString("utf8"), headers));
     },
     method: "POST",
     path,

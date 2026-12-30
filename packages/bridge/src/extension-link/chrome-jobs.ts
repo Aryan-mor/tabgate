@@ -8,9 +8,10 @@ import { SITE_NAMES, type Site, type WarningLock } from "../warnings/warning-loc
 export const MAX_WAITING_API_JOBS = 20;
 
 const NOT_CONNECTED = "Connect the Chrome extension first.";
+const NOT_ALLOWED = "None of the requested Google accounts is allowed here.";
 
 /** Why a job cannot run. Nothing was sent. */
-export type RefusalReason = "busy" | "lineFull" | "offline" | "warning";
+export type RefusalReason = "account" | "busy" | "lineFull" | "offline" | "warning";
 
 export interface Refusal extends Problem {
   reason: RefusalReason;
@@ -24,6 +25,8 @@ interface JobHooks {
 
 /** What a job tells the line about itself. */
 export interface JobEntry {
+  /** Narrows the accounts that the person allows, for this job only. */
+  accounts?: readonly string[] | undefined;
   /** The job waited and never started, so nothing was sent. */
   onRefused?: (problem: string, reason: RefusalReason) => void;
   /** The job waited, and now it is its turn. */
@@ -46,6 +49,21 @@ export interface JobDoor {
     entry?: JobEntry,
   ) => Refusal | { isWaiting: boolean; job: ChromeJob; ok: true };
 }
+
+/**
+ * The accounts a job may use, where an empty list means any. Undefined when the person allows none
+ * of those that were asked for.
+ */
+const narrowAccounts = (
+  allowed: readonly string[],
+  wanted: readonly string[] | undefined,
+): readonly string[] | undefined => {
+  if (!wanted || allowed.length === 0) {
+    return wanted ?? allowed;
+  }
+  const both = wanted.filter((account) => allowed.includes(account));
+  return both.length > 0 ? both : undefined;
+};
 
 /** `start` is for the app itself. */
 export interface ChromeJobs extends JobDoor {
@@ -102,7 +120,7 @@ export const createChromeJobs = (
   const offline = (): Refusal => refused("offline", NOT_CONNECTED);
 
   /** Why a job can neither start nor wait. */
-  const refusal = (owner: Owner, site: Site | undefined): Refusal | undefined => {
+  const refusal = (owner: Owner, { accounts, site }: JobEntry): Refusal | undefined => {
     if (site && warnings?.read(site) !== undefined) {
       const name = SITE_NAMES[site];
       return refused(
@@ -116,6 +134,9 @@ export const createChromeJobs = (
     }
     if (!connected) {
       return offline();
+    }
+    if (!narrowAccounts(readAccounts(), accounts)) {
+      return refused("account", NOT_ALLOWED);
     }
     const waitingRequests = waiting.filter((job) => job.owner === "api").length;
     return owner === "api" && waitingRequests >= MAX_WAITING_API_JOBS
@@ -135,7 +156,7 @@ export const createChromeJobs = (
     }
   };
 
-  const handleOf = (id: string): ChromeJob => ({
+  const handleOf = ({ entry, id }: LineJob): ChromeJob => ({
     end: () => {
       waiting = waiting.filter((job) => job.id !== id);
       if (running?.id === id) {
@@ -146,9 +167,15 @@ export const createChromeJobs = (
     },
     id,
     send: (order) => {
-      if (running?.id === id) {
-        running.send(withAccounts(order, readAccounts()));
+      if (running?.id !== id) {
+        return;
       }
+      const accounts = narrowAccounts(readAccounts(), entry.accounts);
+      // Never an empty list instead, which would allow every account.
+      if (!accounts) {
+        throw new Error(NOT_ALLOWED);
+      }
+      running.send(withAccounts(order, accounts));
     },
   });
 
@@ -157,16 +184,23 @@ export const createChromeJobs = (
       return;
     }
     const next = waiting.shift();
-    if (next) {
-      running = { ...next, send: connected };
-      next.entry.onTurn?.(handleOf(next.id));
+    if (!next) {
+      return;
     }
+    // The person can have changed the list while the job waited.
+    if (!narrowAccounts(readAccounts(), next.entry.accounts)) {
+      next.entry.onRefused?.(NOT_ALLOWED, "account");
+      advance();
+      return;
+    }
+    running = { ...next, send: connected };
+    next.entry.onTurn?.(handleOf(next));
   };
 
   const startAs =
     (owner: Owner): JobDoor["start"] =>
     (hooks, entry = {}) => {
-      const no = refusal(owner, entry.site);
+      const no = refusal(owner, entry);
       if (no || !connected) {
         return no ?? offline();
       }
@@ -180,7 +214,7 @@ export const createChromeJobs = (
       } else {
         waiting.push(job);
       }
-      return { isWaiting, job: handleOf(job.id), ok: true };
+      return { isWaiting, job: handleOf(job), ok: true };
     };
 
   return {

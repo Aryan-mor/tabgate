@@ -4,8 +4,10 @@ import type { JobDoor } from "../../extension-link/chrome-jobs";
 import type { Caller } from "../apps/app-book";
 import { MAX_CHAT_BODY_BYTES } from "../chat/chat-routes";
 import { readBody } from "../http";
+import type { ProjectBook } from "../projects/project-book";
 import type { Route } from "../route";
 import type { AnswerRun } from "../run-answerer";
+import { readTabgateHeaders } from "../tabgate-headers";
 import { planPicture } from "./ask-flow";
 import type { FlowProjectStore } from "./flow-project";
 import { readEdit, readGeneration, type PictureTask } from "./picture-request";
@@ -17,7 +19,9 @@ const MAX_PICTURE_BODY_BYTES =
 interface PictureRouteOptions {
   answer: AnswerRun;
   jobs: JobDoor;
+  /** For requests that name no project. */
   project: FlowProjectStore;
+  projects: ProjectBook;
 }
 
 type TaskReader = (bytes: Buffer, request: IncomingMessage) => PictureTask | Promise<PictureTask>;
@@ -26,12 +30,16 @@ export const pictureRoutes = ({
   answer,
   jobs,
   project,
+  projects,
 }: PictureRouteOptions): Route<[Caller]>[] => {
   const make = (path: string, read: TaskReader): Route<[Caller]> => ({
     handle: async ({ pathname, request, response }, { appId }) => {
       const bytes = await readBody(request, MAX_PICTURE_BODY_BYTES);
       const task = await read(bytes, request);
-      answer({ appId, bytes, pathname, response }, planPicture(jobs, project, task));
+      const headers = readTabgateHeaders(request.headers);
+      const target = headers.project ? projects.target(appId, headers.project) : project;
+      const plan = planPicture(jobs, target, { accounts: headers.accounts, task });
+      answer({ appId, bytes, headers, pathname, response }, plan);
     },
     method: "POST",
     path,

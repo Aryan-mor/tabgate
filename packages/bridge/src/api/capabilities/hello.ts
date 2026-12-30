@@ -4,7 +4,15 @@ import type { HostFacts } from "./host-facts";
 
 export const API_VERSION = 1;
 /** Only what this server can really do. */
-export const CAPABILITIES = ["connect"] as const;
+export const CAPABILITIES = [
+  "accounts",
+  "async_requests",
+  "cancel",
+  "chat_target",
+  "connect",
+  "projects",
+  "requests",
+] as const;
 
 /** `GET /tabgate/v1/hello`, for anyone on this computer. It holds nothing secret. */
 export const helloRoutes = (hostName: string, host: HostFacts): Route<[]>[] => [

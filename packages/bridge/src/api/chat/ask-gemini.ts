@@ -10,11 +10,15 @@ import { historyKey } from "./turns";
 
 /** One message for Gemini and what happens with its answer. */
 export interface Question {
+  /** Only these of the allowed accounts. */
+  accounts?: readonly string[] | undefined;
   /** A new chat when empty. */
   chat: GeminiChatPath | undefined;
   conversation: Conversation;
   /** The key of the chat with this message in it. Null for a chat that was taken over. */
   history: string | null;
+  /** The caller named the chat, so Gemini may open another one without the request failing. */
+  mayMove?: boolean;
   prompt: string;
   reply: (answer: string) => Reply;
   /** Set when the answer can be named later as `previous_response_id`. */
@@ -25,7 +29,7 @@ export interface Question {
 export const askGemini = (
   jobs: JobDoor,
   book: ConversationBook,
-  { chat, conversation, history, prompt, reply, responseId }: Question,
+  { accounts, chat, conversation, history, mayMove, prompt, reply, responseId }: Question,
   onProgress: () => void,
 ): Run => {
   if (prompt.length > MAX_CHAT_PROMPT_LENGTH) {
@@ -35,6 +39,8 @@ export const askGemini = (
   const release = book.claim(conversation.id);
   const { fail, outcome, succeed } = createOutcome(release);
   let opened = chat ?? null;
+  let reported: GeminiChatPath | null = null;
+  const { promise: whenOpened, resolve: markOpened } = Promise.withResolvers();
   let step: ChatStep | "inLine" = "inLine";
   let stop = (): void => undefined;
 
@@ -58,7 +64,7 @@ export const askGemini = (
 
   const started = startGeminiJob(
     jobs,
-    { chat, prompt },
+    { accounts, chat, prompt },
     {
       onAnswer: (answer) => {
         succeed(() => {
@@ -73,7 +79,7 @@ export const askGemini = (
         fail(failureCode(isWarning, reason), problem);
       },
       onOpened: (path) => {
-        if (chat !== undefined && path !== chat) {
+        if (!mayMove && chat !== undefined && path !== chat) {
           // Gemini opened a new chat by itself, so its answer would not know the old one.
           stop();
           book.forget(conversation.id);
@@ -81,6 +87,9 @@ export const askGemini = (
           return;
         }
         opened = path;
+        reported = path;
+        markOpened(path);
+        onProgress();
       },
       onStep: (next) => {
         step = next;
@@ -104,7 +113,9 @@ export const askGemini = (
       fail("request_stopped", "The request was stopped.");
     },
     isSent,
+    opened: () => reported,
     outcome,
     progress: () => ({ kind: "message", step }),
+    whenOpened,
   };
 };

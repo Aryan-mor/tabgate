@@ -34,18 +34,25 @@ const pictureReply = ({ bytes, mediaType }: PictureFile): Reply => {
   };
 };
 
+/** One picture, and the accounts the caller narrows it to. */
+export interface PictureOptions {
+  accounts?: readonly string[] | undefined;
+  task: PictureTask;
+}
+
 /** Starts the job. Throws when nothing started. */
 const askFlow = (
   jobs: JobDoor,
   project: FlowProjectStore,
-  task: PictureTask,
+  { accounts, task }: PictureOptions,
   onProgress: () => void,
 ): Run => {
   const { fail, outcome, succeed } = createOutcome();
   let step: PictureStep | "inLine" = "inLine";
+  let opened: string | null = null;
   const started = startFlowJob(
     jobs,
-    { ...task, flowProject: () => project.read() ?? NEW_FLOW_PROJECT },
+    { ...task, accounts, flowProject: () => project.read() ?? NEW_FLOW_PROJECT },
     {
       onFailed: (problem, isWarning = false, reason) => {
         fail(failureCode(isWarning, reason), problem);
@@ -54,7 +61,9 @@ const askFlow = (
         succeed(() => pictureReply(file));
       },
       onOpened: (path) => {
+        opened = path;
         project.write(path);
+        onProgress();
       },
       onStep: (next) => {
         step = next;
@@ -73,16 +82,21 @@ const askFlow = (
       fail("request_stopped", "The request was stopped.");
     },
     isSent: () => SENT_STEPS.has(step),
+    opened: () => opened,
     outcome,
     progress: () => ({ kind: "picture", step }),
   };
 };
 
-export const planPicture = (jobs: JobDoor, project: FlowProjectStore, task: PictureTask): Plan => ({
+export const planPicture = (
+  jobs: JobDoor,
+  project: FlowProjectStore,
+  options: PictureOptions,
+): Plan => ({
   // Not the body: a form is written differently each time it is sent.
   content: JSON.stringify([
-    task.request,
-    ...task.references.map(({ bytes }) => createHash("sha256").update(bytes).digest("hex")),
+    options.task.request,
+    ...options.task.references.map(({ bytes }) => createHash("sha256").update(bytes).digest("hex")),
   ]),
-  start: (onProgress) => askFlow(jobs, project, task, onProgress),
+  start: (onProgress) => askFlow(jobs, project, options, onProgress),
 });

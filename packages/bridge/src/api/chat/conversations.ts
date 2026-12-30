@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { geminiChatPathSchema } from "@packages/protocol/chat";
+import { geminiChatPathSchema, type GeminiChatPath } from "@packages/protocol/chat";
 import { SETUP_APP_ID } from "../apps/app-book";
 import { now } from "../wire";
 
@@ -36,6 +36,8 @@ export interface ConversationBook {
   /** Not saved until `save`. */
   create: (fields?: Partial<Conversation>) => Conversation;
   find: (id: string) => Conversation | undefined;
+  /** The newest conversation of this Gemini chat. */
+  findByChat: (chat: GeminiChatPath) => Conversation | undefined;
   /** The newest free chat whose messages are exactly these. */
   findByHistory: (history: string) => Conversation | undefined;
   findByResponse: (responseId: string) => Conversation | undefined;
@@ -86,6 +88,7 @@ export const createConversationBook = (store?: ConversationStore): ConversationB
         ...owner,
       }),
       find: (id) => own().find((conversation) => conversation.id === id),
+      findByChat: (chat) => own().findLast((conversation) => conversation.chat === chat),
       findByHistory: (history) =>
         own().findLast(
           (conversation) => conversation.history === history && !claimed.has(conversation.id),

@@ -2,11 +2,13 @@ import { z } from "zod";
 import type { JobDoor } from "../../extension-link/chrome-jobs";
 import { parseBody } from "../http";
 import type { Plan, Reply } from "../run";
+import type { TabgateHeaders } from "../tabgate-headers";
 import { now, toWireJson } from "../wire";
 import { askGemini } from "./ask-gemini";
 import { newId, type ConversationBook } from "./conversations";
 import { findChat } from "./find-chat";
 import { checkLastTurn, checkSupported } from "./request-parts";
+import { targetChat } from "./target-chat";
 import { composePrompt, contentSchema, historyKey, roleSchema } from "./turns";
 
 const requestSchema = z.object({
@@ -53,7 +55,12 @@ const replyFor =
   };
 
 /** `POST /v1/chat/completions`, where the whole history comes each time. */
-export const planChatCompletion = (jobs: JobDoor, book: ConversationBook, body: string): Plan => {
+export const planChatCompletion = (
+  jobs: JobDoor,
+  book: ConversationBook,
+  body: string,
+  { accounts, chat: target }: TabgateHeaders,
+): Plan => {
   const request = parseBody(body, requestSchema);
   const { messages, model } = request;
   checkSupported({
@@ -69,11 +76,15 @@ export const planChatCompletion = (jobs: JobDoor, book: ConversationBook, body: 
       ? (error) => ({ data: JSON.stringify({ error: error.body }) })
       : undefined,
     start: (onProgress) => {
-      const { base, conversation, turns } = findChat(book, messages);
+      const { base, conversation, turns } = target
+        ? targetChat(book, target, messages)
+        : findChat(book, messages);
       const question = {
+        accounts,
         chat: conversation.chat ?? undefined,
         conversation,
         history: base === null ? null : historyKey(base, turns),
+        mayMove: target !== undefined,
         prompt: composePrompt(turns),
         reply: replyFor(model),
       };

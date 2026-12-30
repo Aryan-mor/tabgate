@@ -16,6 +16,8 @@ const INTERRUPTED =
   "The connection to Chrome was lost. Look in Flow before you try again, because the picture may be there.";
 
 export interface FlowPicture {
+  /** Only these of the allowed accounts. */
+  accounts?: readonly string[] | undefined;
   /**
    * Asked when it is the job's turn, because a job before it can have made the project. Without
    * one, Flow makes the picture in the extension's own test project.
@@ -41,7 +43,7 @@ export interface FlowHooks {
  */
 export const startFlowJob = (
   chrome: JobDoor,
-  { flowProject, references, request }: FlowPicture,
+  { accounts, flowProject, references, request }: FlowPicture,
   hooks: FlowHooks,
 ): Problem | Refusal | { ok: true; step: PictureStep | "inLine"; stop: () => void } => {
   let collector: FileCollector | undefined;
@@ -124,6 +126,7 @@ export const startFlowJob = (
       onReport: receive,
     },
     {
+      accounts,
       onRefused: (problem, reason) => {
         end();
         hooks.onFailed(problem, reason === "warning", reason);

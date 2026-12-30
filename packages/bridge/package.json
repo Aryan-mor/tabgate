@@ -19,6 +19,7 @@
     "./api/connect/connect-requests": "./src/api/connect/connect-requests.ts",
     "./api/conversation-file": "./src/api/chat/conversation-file.ts",
     "./api/flow-project-file": "./src/api/pictures/flow-project.ts",
+    "./api/projects/project-book": "./src/api/projects/project-book.ts",
     "./extension-link/chrome-jobs": "./src/extension-link/chrome-jobs.ts",
     "./extension-link/extension-link": "./src/extension-link/extension-link.ts",
     "./extension-link/pairing": "./src/extension-link/pairing.ts",

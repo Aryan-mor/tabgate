@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createWarningLock } from "../../warnings/warning-lock";
 import { startFakeExtension, TOKEN, type FakeExtension } from "../fake-extension";
 import { testCall } from "../test-call";
 
@@ -13,7 +14,7 @@ describe("hello", () => {
         chromeState: () => "connected",
         readAccounts: () => ["someone@example.com"],
         version: "1.2.3",
-        warnings: { read: () => "Unusual activity" },
+        warnings: createWarningLock(),
       },
     });
     const { body, status } = await testCall(gemini.door.port, "/tabgate/v1/hello");
@@ -21,7 +22,15 @@ describe("hello", () => {
     expect(body).toEqual({
       // eslint-disable-next-line @typescript-eslint/naming-convention -- the name in the API
       api_version: 1,
-      capabilities: ["connect"],
+      capabilities: [
+        "accounts",
+        "async_requests",
+        "cancel",
+        "chat_target",
+        "connect",
+        "projects",
+        "requests",
+      ],
       chrome: "connected",
       name: "The test",
       object: "tabgate.hello",

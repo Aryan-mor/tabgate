@@ -20,7 +20,8 @@ const listWarnings = (warnings: HostFacts["warnings"]): object[] =>
     return message === undefined ? [] : [{ message, site }];
   });
 
-const toStatus = (
+/** The body of `GET /tabgate/v1/status`. */
+export const toStatus = (
   { appId, name, permissions }: Caller,
   host: HostFacts,
   { running, waiting }: ApiActivity,

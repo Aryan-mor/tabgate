@@ -9,6 +9,8 @@ const INTERRUPTED =
   "The connection to Chrome was lost. Look in Gemini before you try again, because the answer may be there. If this happens every time, reload the extension in Chrome.";
 
 export interface GeminiMessage {
+  /** Only these of the allowed accounts. */
+  accounts?: readonly string[] | undefined;
   /** Without it, the message starts a new chat. */
   chat: GeminiChatPath | undefined;
   prompt: string;
@@ -31,7 +33,7 @@ export interface GeminiHooks {
  */
 export const startGeminiJob = (
   chrome: JobDoor,
-  { chat, prompt }: GeminiMessage,
+  { accounts, chat, prompt }: GeminiMessage,
   hooks: GeminiHooks,
 ): Problem | Refusal | { ok: true; step: ChatStep | "inLine"; stop: () => void } => {
   if (prompt.length > MAX_CHAT_PROMPT_LENGTH) {
@@ -103,6 +105,7 @@ export const startGeminiJob = (
       onReport: receive,
     },
     {
+      accounts,
       onRefused: (problem, reason) => {
         end();
         hooks.onFailed(problem, reason === "warning", reason);

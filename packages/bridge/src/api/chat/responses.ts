@@ -3,11 +3,13 @@ import type { JobDoor } from "../../extension-link/chrome-jobs";
 import { ApiError } from "../api-error";
 import { parseBody } from "../http";
 import type { Plan } from "../run";
+import type { TabgateHeaders } from "../tabgate-headers";
 import { askGemini } from "./ask-gemini";
 import { newId, type Conversation, type ConversationBook } from "./conversations";
 import { findChat, type Destination } from "./find-chat";
 import { checkLastTurn, checkSupported } from "./request-parts";
 import { responseErrorEvent, responseReply } from "./response-events";
+import { targetChat } from "./target-chat";
 import { composePrompt, contentSchema, historyKey, roleSchema, type Turn } from "./turns";
 
 const referenceSchema = z.object({ id: z.string(), type: z.literal("item_reference") });
@@ -76,7 +78,12 @@ const continued = (
 };
 
 /** `POST /v1/responses`, where only the new input comes. */
-export const planResponse = (jobs: JobDoor, book: ConversationBook, body: string): Plan => {
+export const planResponse = (
+  jobs: JobDoor,
+  book: ConversationBook,
+  body: string,
+  { accounts, chat: target }: TabgateHeaders,
+): Plan => {
   const request = parseBody(body, requestSchema);
   const { model } = request;
   checkSupported({ format: request.text?.format?.type, model, tools: request.tools });
@@ -85,6 +92,10 @@ export const planResponse = (jobs: JobDoor, book: ConversationBook, body: string
   if (conversationId !== undefined && request.previous_response_id) {
     throw new ApiError("invalid_request", "Give conversation or previous_response_id, not both.");
   }
+  if (target && (conversationId !== undefined || request.previous_response_id)) {
+    const problem = "Give X-Tabgate-Chat or a conversation or response, not both.";
+    throw new ApiError("invalid_request", problem);
+  }
   const { referred, turns: input } = readInput(request.input);
   checkLastTurn(input);
   const previousId =
@@ -92,6 +103,9 @@ export const planResponse = (jobs: JobDoor, book: ConversationBook, body: string
   const instructions = request.instructions ?? null;
 
   const destination = (): Destination => {
+    if (target) {
+      return targetChat(book, target, input);
+    }
     const conversation = continued(book, conversationId, previousId);
     return conversation
       ? { base: conversation.history, conversation, turns: input }
@@ -105,9 +119,11 @@ export const planResponse = (jobs: JobDoor, book: ConversationBook, body: string
       const id = newId("resp_");
       const prompt = composePrompt(turns);
       const question = {
+        accounts,
         chat: conversation.chat ?? undefined,
         conversation,
         history: base === null ? null : historyKey(base, turns),
+        mayMove: target !== undefined,
         // Not part of the history: the instructions go along only when they are given.
         prompt: instructions ? `${instructions}\n\n${prompt}` : prompt,
         reply: responseReply({

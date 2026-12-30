@@ -10,7 +10,7 @@ export interface TestCall {
   body?: unknown;
   headers?: Record<string, string>;
   key?: string;
-  method?: "DELETE" | "GET" | "OPTIONS" | "POST";
+  method?: "DELETE" | "GET" | "OPTIONS" | "POST" | "PUT";
 }
 
 /** For tests: a request with any header, also `Host` and `Origin`, which `fetch` does not allow. */

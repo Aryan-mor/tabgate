@@ -11,7 +11,7 @@ export interface Exchange {
 
 export interface Route<Args extends unknown[]> {
   handle: (exchange: Exchange, ...args: Args) => Promise<void> | void;
-  method: "DELETE" | "GET" | "POST";
+  method: "DELETE" | "GET" | "POST" | "PUT";
   path: RegExp | string;
 }
 

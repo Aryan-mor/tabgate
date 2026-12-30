@@ -24,9 +24,13 @@ export interface Run {
   cancel: () => void;
   /** Whether the site may have the message or the picture, so that it must not be sent again. */
   isSent: () => boolean;
+  /** The Flow project or Gemini chat that the site reported. */
+  opened: () => string | null;
   /** Never rejects, because nobody may be waiting for it. */
   outcome: Promise<Outcome>;
   progress: () => JobProgress;
+  /** Resolves when a chat was reported. Only a message has it. */
+  whenOpened?: Promise<unknown>;
 }
 
 /** A checked request that starts a job. */
@@ -40,6 +44,7 @@ export interface Plan {
 }
 
 const REFUSALS = {
+  account: "account_not_allowed",
   busy: "line_full",
   lineFull: "line_full",
   offline: "extension_offline",

@@ -65,11 +65,20 @@ export interface FakeExtension {
 /** For tests: the server with an extension that does what the test says. */
 export const startFakeExtension = async (
   options?: Partial<
-    Pick<ApiOptions, "apps" | "connectRequests" | "conversations" | "flowProject" | "host">
+    Pick<
+      ApiOptions,
+      | "apps"
+      | "connectRequests"
+      | "conversations"
+      | "flowProject"
+      | "host"
+      | "projects"
+      | "requestTimes"
+    >
   >,
 ): Promise<FakeExtension> => {
   const warnings = createWarningLock();
-  const chrome = createChromeJobs(() => [], warnings);
+  const chrome = createChromeJobs(options?.host?.readAccounts ?? (() => []), warnings);
   const messages: ChatStart[] = [];
   const stopped: string[] = [];
   const pictures: FakePicture[] = [];

@@ -41,7 +41,15 @@ describe("status", () => {
     expect(answer.body).toEqual({
       accounts: ["someone@example.com"],
       app: { id: app.id, name: "Test app", permissions: [] },
-      capabilities: ["connect"],
+      capabilities: [
+        "accounts",
+        "async_requests",
+        "cancel",
+        "chat_target",
+        "connect",
+        "projects",
+        "requests",
+      ],
       chrome: "offline",
       limits: {
         // eslint-disable-next-line @typescript-eslint/naming-convention -- the name in the API

@@ -17,6 +17,10 @@ import { checkCaller, checkLocal, sendError } from "./http";
 import { modelRoutes } from "./models";
 import { rememberFlowProject, type FlowProjectStore } from "./pictures/flow-project";
 import { pictureRoutes } from "./pictures/picture-routes";
+import { createProjectBook, type ProjectStore } from "./projects/project-book";
+import { projectRoutes } from "./projects/project-routes";
+import { createRequestBook, type RequestTimes } from "./requests/request-book";
+import { requestRoutes } from "./requests/request-routes";
 import { findRoute } from "./route";
 import { createRunAnswerer } from "./run-answerer";
 
@@ -46,6 +50,10 @@ export interface ApiOptions {
   /** Runs when a request starts, goes on or ends. */
   onActivity?: (() => void) | undefined;
   port: number;
+  /** Where the named Flow projects are kept. */
+  projects?: ProjectStore | undefined;
+  /** Changes how long requests with an id are kept. */
+  requestTimes?: RequestTimes | undefined;
   token: string;
 }
 
@@ -63,11 +71,15 @@ export const serveApi = ({
   jobs,
   onActivity,
   port,
+  projects,
+  requestTimes,
   token,
 }: ApiOptions): Promise<ApiDoor> => {
   const activity = createActivity(onActivity);
   let isClosing = false;
-  const answer = createRunAnswerer({ activity, isClosing: () => isClosing });
+  const requests = createRequestBook(requestTimes);
+  const projectBook = createProjectBook(projects);
+  const answer = createRunAnswerer({ activity, isClosing: () => isClosing, requests });
 
   const openRoutes = [
     ...helloRoutes(hostName, host),
@@ -77,7 +89,14 @@ export const serveApi = ({
   const keyedRoutes = [
     ...modelRoutes,
     ...chatRoutes({ answer, books: createConversationBook(conversations), jobs }),
-    ...pictureRoutes({ answer, jobs, project: rememberFlowProject(flowProject) }),
+    ...pictureRoutes({
+      answer,
+      jobs,
+      project: rememberFlowProject(flowProject),
+      projects: projectBook,
+    }),
+    ...projectRoutes(projectBook),
+    ...requestRoutes(requests),
     ...statusRoutes(host, activity.read),
     ...disconnectRoutes(apps),
   ];
