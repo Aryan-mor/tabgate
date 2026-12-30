@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export const SITES = ["flow", "gemini"] as const;
 export type Site = (typeof SITES)[number];
 
@@ -6,18 +8,25 @@ export const SITE_NAMES = { flow: "Flow", gemini: "Gemini" } as const satisfies 
   string
 >;
 
+/** One warning. The id tells whether a person looked at this one or an older one. */
+export interface SiteWarning {
+  id: string;
+  message: string;
+}
+
 /** Where the host keeps the warnings, so that they are still there after a restart. */
 export interface WarningStore {
-  read: () => ReadonlyMap<Site, string>;
-  write: (warnings: ReadonlyMap<Site, string>) => void;
+  read: () => ReadonlyMap<Site, SiteWarning>;
+  write: (warnings: ReadonlyMap<Site, SiteWarning>) => void;
 }
 
 /** A warning of a site about limits or unusual activity. Nothing starts there while it is kept. */
 export interface WarningLock {
+  find: (site: Site) => SiteWarning | undefined;
   lock: (site: Site, problem: string) => void;
   /** What the site warned about, until a person looked at it. */
   read: (site: Site) => string | undefined;
-  /** Only for a person who looked at the site. Never for an agent or another program. */
+  /** Only after a person's click on the host's own page or window. Never for another program. */
   unlock: (site: Site) => void;
 }
 
@@ -36,12 +45,13 @@ export const createWarningLock = (
   };
 
   return {
+    find: (site) => warnings.get(site),
     lock: (site, problem) => {
-      warnings.set(site, problem);
+      warnings.set(site, { id: randomUUID(), message: problem });
       save();
       onChange();
     },
-    read: (site) => warnings.get(site),
+    read: (site) => warnings.get(site)?.message,
     unlock: (site) => {
       if (warnings.delete(site)) {
         save();

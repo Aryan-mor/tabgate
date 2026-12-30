@@ -16,8 +16,8 @@ import type { HostFacts } from "./host-facts";
 
 const listWarnings = (warnings: HostFacts["warnings"]): object[] =>
   SITES.flatMap((site) => {
-    const message = warnings?.read(site);
-    return message === undefined ? [] : [{ message, site }];
+    const warning = warnings?.find(site);
+    return warning ? [{ ...warning, site }] : [];
   });
 
 /** The body of `GET /tabgate/v1/status`. */

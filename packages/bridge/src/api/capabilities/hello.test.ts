@@ -30,6 +30,7 @@ describe("hello", () => {
         "connect",
         "projects",
         "requests",
+        "warnings",
       ],
       chrome: "connected",
       name: "The test",

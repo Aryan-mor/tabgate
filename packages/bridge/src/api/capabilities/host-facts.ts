@@ -7,7 +7,7 @@ export interface HostFacts {
   /** The accounts the person allows. An empty list means any. */
   readAccounts: () => readonly string[];
   version: string;
-  warnings?: Pick<WarningLock, "read"> | undefined;
+  warnings?: Pick<WarningLock, "find"> | undefined;
 }
 
 export const UNKNOWN_HOST: HostFacts = {

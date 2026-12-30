@@ -49,6 +49,7 @@ describe("status", () => {
         "connect",
         "projects",
         "requests",
+        "warnings",
       ],
       chrome: "offline",
       limits: {
@@ -62,7 +63,7 @@ describe("status", () => {
       line: { running: 0, waiting: 0 },
       models: { chat: "gemini-web", picture: "flow-image" },
       object: "tabgate.status",
-      warnings: [{ message: "Unusual activity", site: "flow" }],
+      warnings: [{ id: warnings.find("flow")?.id, message: "Unusual activity", site: "flow" }],
     });
   });
 

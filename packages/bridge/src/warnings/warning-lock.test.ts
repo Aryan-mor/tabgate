@@ -41,3 +41,23 @@ describe("warning lock", () => {
     expect(lock.read("gemini")).toBe("Limit reached");
   });
 });
+
+describe("the id of a warning", () => {
+  it("stays over a restart and is new for a newer warning", () => {
+    open().lock("flow", "Unusual activity");
+    const first = open().find("flow");
+    expect(open().find("flow")).toEqual(first);
+    open().unlock("flow");
+    open().lock("flow", "Unusual activity");
+    expect(open().find("flow")?.id).not.toBe(first?.id);
+  });
+
+  it("is given to a warning that an earlier version saved", async () => {
+    await writeFile(file, JSON.stringify({ flow: "Unusual activity" }));
+    const warning = open().find("flow");
+    expect(warning?.message).toBe("Unusual activity");
+    expect(warning?.id).toMatch(/^[0-9a-f]{32}$/);
+    expect(open().find("flow")).toEqual(warning);
+    expect(open().read("gemini")).toBeUndefined();
+  });
+});

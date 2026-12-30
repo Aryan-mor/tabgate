@@ -12,6 +12,7 @@ export const CAPABILITIES = [
   "connect",
   "projects",
   "requests",
+  "warnings",
 ] as const;
 
 /** `GET /tabgate/v1/hello`, for anyone on this computer. It holds nothing secret. */
