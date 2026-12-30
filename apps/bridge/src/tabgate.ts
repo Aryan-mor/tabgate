@@ -37,6 +37,7 @@ const command = (system: System, args: string[]): Promise<number> => {
     launchServe: () => launchProgram(process.execPath, [system.scriptFile, "serve"]),
     sleep: (ms) => sleep(ms),
     updates: system.updates,
+    userPath: system.userPath,
     version: system.version,
     write,
   });

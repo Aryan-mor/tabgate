@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writePackage, type PackageSources } from "./build-package";
+import { REPOSITORY, writePackage, type PackageSources } from "./build-package";
 
 let folder: string;
 let sources: PackageSources;
@@ -56,5 +56,33 @@ describe("portable folder", () => {
     expect(() => {
       writePackage(sources, path.join(folder, "sources"));
     }).toThrow("not empty");
+  });
+});
+
+const read = (name: string): string => readFileSync(path.join(REPOSITORY, name), "utf8");
+
+describe("release", () => {
+  it("has one version everywhere", () => {
+    const versionOf = (name: string): unknown => /"version": "([^"]+)"/.exec(read(name))?.[1];
+    const files = [
+      "apps/control/package.json",
+      "apps/extension/package.json",
+      "apps/extension/public/manifest.json",
+      "docs/examples/package.json",
+      "packages/bridge/package.json",
+      "packages/control-api/package.json",
+      "packages/protocol/package.json",
+      "packaging/windows/package.json",
+    ];
+    const version = versionOf("apps/bridge/package.json");
+    expect(files.map(versionOf)).toEqual(files.map(() => version));
+    expect(read("CHANGELOG.md")).toContain(`## ${String(version)}`);
+  });
+
+  it("puts the installed copy on the PATH and takes it off again", () => {
+    const script = read("packaging/windows/tabgate.nsi");
+    const [install = "", uninstall = ""] = script.split('Section "Uninstall"');
+    expect(install).toContain(String.raw`app\tabgate.js" path add`);
+    expect(uninstall).toContain(String.raw`app\tabgate.js" path remove`);
   });
 });

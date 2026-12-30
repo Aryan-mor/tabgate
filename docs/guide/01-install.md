@@ -30,8 +30,10 @@ When a release is published on [GitHub](https://github.com/Aryan-mor/tabgate/rel
    the address `tabgate://` so that other programs can open it.
 
 The same files come as `tabgate-<version>-win-x64.zip`, which you unpack and run without installing.
-The installer does not add `tabgate` to your `PATH`. Where this guide says `tabgate <command>`, type
-`%LOCALAPPDATA%\Programs\tabgate\tabgate.cmd <command>`.
+
+The installer adds its folder to your user's `PATH`, so `tabgate <command>` works in a terminal that
+you open afterwards. Uninstalling removes the entry again. With the zip, type `.\tabgate.cmd
+<command>` in its folder, or run `.\tabgate.cmd path add` there once.
 
 ## Run from source (Windows, macOS, Linux)
 
@@ -94,6 +96,7 @@ control page.
 | `tabgate key new`             | Makes a new key                                         |
 | `tabgate autostart ...`       | `on`, `off` or `status`                                 |
 | `tabgate update [check]`      | Looks for a new version and installs it                 |
+| `tabgate path add`, `remove`  | Windows: use `tabgate` by name, or no longer            |
 | `tabgate version`, `help`     |                                                         |
 
 In a running `tabgate serve` you can also type `status`, `pair`, `unpair`, `setup` (shows the key),

@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testCall, type TestCall } from "@packages/bridge/api/test-call";
 import { viewSchema } from "@packages/control-api/view";
+import { createReport } from "../console/report";
 import type { Bridge } from "../open-bridge";
 import { createTestProgram, type TestProgram } from "../test-bridge";
 
@@ -190,6 +191,35 @@ describe("control of the program", () => {
     expect(paired.body).toHaveProperty("code");
     const switched = await page.send("/control/autostart", { body: { isOn: true }, method: "PUT" });
     expect(switched.body).toEqual({ state: "on" });
+  });
+
+  it("writes no key, verifier or ticket to the log", async () => {
+    const lines: string[] = [];
+    await bridge.close();
+    bridge = await program.open({ report: createReport((line) => lines.push(line)) });
+    const { code, id } = (await askToConnect()).body as { code: string; id: string };
+    bridge.connectRequests.allow(code);
+    const redeemed = await testCall(apiPort(), `/tabgate/v1/connect/${id}/redeem`, {
+      body: { verifier: VERIFIER },
+      method: "POST",
+    });
+    const { key } = redeemed.body as { key: string };
+    const page = await openPage();
+    const log = lines.join("\n");
+    expect(log).toContain(code);
+    const secrets = [
+      key,
+      VERIFIER,
+      page.token,
+      await program.stores.tokenStore.read(),
+      await program.stores.controlStore.read(),
+      await program.stores.masterKeyStore.read(),
+      ...program.opened.map((url) => new URL(url).hash),
+    ];
+    for (const secret of secrets) {
+      expect(secret).toBeTruthy();
+      expect(log).not.toContain(secret);
+    }
   });
 
   it("shows no key in the state", async () => {

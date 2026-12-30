@@ -165,3 +165,58 @@ describe("a warning", () => {
     expect(onTurn).toHaveBeenCalledOnce();
   });
 });
+
+describe("a late warning", () => {
+  /** A job that already ended. The next one of its site runs, and one more waits. */
+  const endedJob = async (how: "answered" | "stopped") => {
+    const line = connect();
+    const ended = gemini(line.chrome.api, "ended");
+    const running = gemini(line.chrome.api, "running");
+    const waiting = gemini(line.chrome.api, "waiting");
+    const id = lastId(line.orders);
+    if (how === "answered") {
+      line.peer.receive(answer(id));
+    } else if (ended.started.ok) {
+      ended.started.stop();
+    }
+    await nextTurn();
+    return { ...line, ended, id, running, waiting };
+  };
+
+  it.each(["stopped", "answered"] as const)("locks the site after its job was %s", async (how) => {
+    const { chrome, id, peer, running, waiting, warnings } = await endedJob(how);
+    peer.receive(warn(id));
+    expect(warnings.read("gemini")).toBe("Limit reached");
+    expect(warnings.read("flow")).toBeUndefined();
+    expect(running.hooks.onFailed).not.toHaveBeenCalled();
+    expect(waiting.hooks.onFailed).toHaveBeenCalledExactlyOnceWith(
+      "Limit reached",
+      true,
+      "warning",
+    );
+    expect(gemini(chrome.api, "next").started).toMatchObject({ ok: false, reason: "warning" });
+  });
+
+  it("changes nothing when the late report is no warning", async () => {
+    const { id, orders, peer, running, waiting, warnings } = await endedJob("stopped");
+    peer.receive({ id, isWarning: false, problem: "No code block", type: "chatFailed" });
+    peer.receive(answer(id));
+    await nextTurn();
+    expect(warnings.read("gemini")).toBeUndefined();
+    for (const job of [running, waiting]) {
+      expect(job.hooks.onFailed).not.toHaveBeenCalled();
+      expect(job.hooks.onAnswer).not.toHaveBeenCalled();
+    }
+    expect(promptsOf(orders)).toEqual(["ended", "running"]);
+  });
+
+  it.each(["closed", "replaced"] as const)("is ignored from a %s connection", async (how) => {
+    const { chrome, id, peer, warnings } = await endedJob("stopped");
+    if (how === "closed") {
+      peer.closed();
+    }
+    chrome.onConnected(vi.fn());
+    peer.receive(warn(id));
+    expect(warnings.read("gemini")).toBeUndefined();
+  });
+});

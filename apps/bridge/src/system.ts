@@ -7,6 +7,7 @@ import { createAutostart, type Autostart } from "./autostart/autostart";
 import { dataFolder } from "./data-folder";
 import { detectInstallation } from "./install/installation";
 import { packagePaths, type PackagePaths } from "./install/paths";
+import { createUserPath, type UserPath } from "./install/user-path";
 import { createKeychainStore } from "./keychain-store";
 import { readPorts, type Ports } from "./ports";
 import { launchProgram, runProgram } from "./run-program";
@@ -22,6 +23,7 @@ export interface System {
   ports: Ports;
   scriptFile: string;
   updates: Updates;
+  userPath: UserPath;
   version: string;
 }
 
@@ -48,6 +50,7 @@ export const createSystem = (moduleUrl: string): System => {
       installation: detectInstallation({ root: paths.root }),
       launch: launchProgram,
     }),
+    userPath: createUserPath({ folder: paths.root, run: runProgram }),
     version: manifest.version,
   };
 };

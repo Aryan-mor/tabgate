@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import type { Pairing } from "@packages/bridge/extension-link/pairing";
 import type { AutostartState } from "@packages/control-api/requests";
 import type { Autostart } from "./autostart/autostart";
+import type { UserPath } from "./install/user-path";
 import { openBridge, type Bridge, type BridgeOptions } from "./open-bridge";
 import type { Updates } from "./update/updates";
 
@@ -30,6 +31,16 @@ export const fakeAutostart = (): Autostart => {
     return Promise.resolve();
   };
   return { disable: set("off"), enable: set("on"), status: () => Promise.resolve(state) };
+};
+
+export const fakeUserPath = (): UserPath => {
+  let isThere = false;
+  const set = (next: boolean) => () => {
+    const isChanged = isThere !== next;
+    isThere = next;
+    return Promise.resolve(isChanged);
+  };
+  return { add: set(true), remove: set(false) };
 };
 
 export const fakeUpdates = (): Updates => ({

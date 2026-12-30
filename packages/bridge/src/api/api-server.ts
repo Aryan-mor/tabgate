@@ -72,6 +72,8 @@ export const serveApi = ({
   const requests = createRequestBook(requestTimes);
   const projectBook = createProjectBook(projects);
   const answer = createRunAnswerer({ activity, isClosing: () => isClosing, requests });
+  // A removed app gets nothing more done, also what it asked for before.
+  const stopWatching = apps.onRemove(activity.stopApp);
 
   const { keyed: keyedRoutes, open: openRoutes } = createRoutes({
     activity: activity.read,
@@ -121,6 +123,7 @@ export const serveApi = ({
 
   const close = async (): Promise<void> => {
     isClosing = true;
+    stopWatching();
     const closed = new Promise((resolve) => server.close(resolve));
     activity.stopAll();
     // So that the callers that wait get the error before their connections close.

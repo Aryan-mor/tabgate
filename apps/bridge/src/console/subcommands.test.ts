@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bridge } from "../open-bridge";
-import { createTestProgram, fakeAutostart, fakeUpdates, type TestProgram } from "../test-bridge";
+import {
+  createTestProgram,
+  fakeAutostart,
+  fakeUpdates,
+  fakeUserPath,
+  type TestProgram,
+} from "../test-bridge";
 import { createControlClient } from "./control-client";
 import type { SubcommandContext } from "./subcommand";
 import { runSubcommand } from "./subcommands";
@@ -35,6 +41,7 @@ beforeEach(async () => {
     launchServe: vi.fn(() => Promise.resolve({ hasExited: () => true })),
     sleep: () => Promise.resolve(),
     updates: fakeUpdates(),
+    userPath: fakeUserPath(),
     version: "9.9.9",
     write: (text) => written.push(text),
   };
@@ -136,6 +143,19 @@ describe("subcommands", () => {
     await run("autostart");
     await run("autostart off");
     expect(written).toEqual(["Autostart is on.", "Autostart is on.", "Autostart is off."]);
+  });
+
+  it("puts tabgate on the PATH and takes it off", async () => {
+    await run("path add");
+    await run("path add");
+    await run("path remove");
+    expect(await run("path")).toBe(1);
+    expect(written).toEqual([
+      "tabgate is now on your PATH. Open a new terminal.",
+      "Your PATH did not need a change.",
+      "tabgate left your PATH. Open a new terminal.",
+      "Type: tabgate path add, or tabgate path remove.",
+    ]);
   });
 
   it("knows the version and no other command", async () => {

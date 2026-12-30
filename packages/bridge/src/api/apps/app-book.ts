@@ -53,6 +53,8 @@ export interface AppBook {
   find: (key: string) => App | undefined;
   keyOf: (appId: string) => string | undefined;
   list: () => readonly App[];
+  /** Calls back with the id of each removed app. Returns how to stop that. */
+  onRemove: (listener: (appId: string) => void) => () => void;
   /** False when there is no such app. */
   remove: (appId: string) => boolean;
 }
@@ -60,6 +62,7 @@ export interface AppBook {
 export const createAppBook = (masterKey: string = randomHex(), store?: AppStore): AppBook => {
   let apps = [...(store?.read() ?? [])];
   const byId = (appId: string): App | undefined => apps.find(({ id }) => id === appId);
+  const listeners = new Set<(appId: string) => void>();
 
   return {
     add: (name, permissions) => {
@@ -75,12 +78,21 @@ export const createAppBook = (masterKey: string = randomHex(), store?: AppStore)
     },
     keyOf: (appId) => (byId(appId) ? appKey(masterKey, appId) : undefined),
     list: () => apps,
+    onRemove: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     remove: (appId) => {
       if (!byId(appId)) {
         return false;
       }
       // Revoked at once, also when it cannot be saved.
       apps = apps.filter(({ id }) => id !== appId);
+      for (const listener of listeners) {
+        listener(appId);
+      }
       store?.write(apps);
       return true;
     },

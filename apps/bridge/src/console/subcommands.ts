@@ -15,6 +15,7 @@ export const USAGE = `Usage: tabgate <command>
   unlock flow|gemini        show a warning on the control page, where you can lift it
   key [new]                 show what a program needs, or make a new key
   autostart on|off|status   start when you sign in to Windows
+  path add|remove           use "tabgate" by name; the installer does this
   update [check]            look for a new version and install it
   version, help`;
 

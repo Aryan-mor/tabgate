@@ -156,6 +156,11 @@ export const createChromeJobs = (
     }
   };
 
+  const lockSite = ({ problem, site }: { problem: string; site: Site }): void => {
+    warnings?.lock(site, problem);
+    drop((job) => job.entry.site === site, problem, "warning");
+  };
+
   const handleOf = ({ entry, id }: LineJob): ChromeJob => ({
     end: () => {
       waiting = waiting.filter((job) => job.id !== id);
@@ -232,15 +237,14 @@ export const createChromeJobs = (
           }
         },
         receive: (report) => {
-          if (running?.id !== report.id) {
-            return;
-          }
           const warning = warningOf(report);
-          if (warning) {
-            warnings?.lock(warning.site, warning.problem);
-            drop((job) => job.entry.site === warning.site, warning.problem, "warning");
+          // A warning counts after its job ended too, but not from a connection that is replaced.
+          if (warning && (running?.id === report.id || connected === send)) {
+            lockSite(warning);
           }
-          running.hooks.onReport(report);
+          if (running?.id === report.id) {
+            running.hooks.onReport(report);
+          }
         },
       };
     },

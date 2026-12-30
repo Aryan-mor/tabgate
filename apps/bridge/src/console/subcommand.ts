@@ -1,4 +1,5 @@
 import type { Autostart } from "../autostart/autostart";
+import type { UserPath } from "../install/user-path";
 import type { Updates } from "../update/updates";
 import type { RunningOptions } from "./running";
 
@@ -9,6 +10,7 @@ export interface SubcommandContext extends RunningOptions {
   /** A person types the command. */
   isTerminal: boolean;
   updates: Updates;
+  userPath: UserPath;
   version: string;
   write: (text: string) => void;
 }

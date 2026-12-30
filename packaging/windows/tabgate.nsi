@@ -47,6 +47,12 @@ Section "Install"
   File /r "${SOURCE}\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
+  ; The program edits PATH, because NSIS cuts a long one off.
+  nsExec::Exec '"$INSTDIR\node.exe" "$INSTDIR\app\tabgate.js" path add'
+  Pop $0
+  StrCmp $0 "0" +2
+    DetailPrint "tabgate could not be added to your PATH. Use $INSTDIR\tabgate.cmd."
+
   CreateShortcut "$SMPROGRAMS\tabgate.lnk" "$SYSDIR\conhost.exe" \
     '--headless "$INSTDIR\node.exe" "$INSTDIR\app\tabgate.js" open' "$INSTDIR\node.exe"
 
@@ -64,6 +70,8 @@ SectionEnd
 
 Section "Uninstall"
   !insertmacro StopTabgate
+  nsExec::Exec '"$INSTDIR\node.exe" "$INSTDIR\app\tabgate.js" path remove'
+  Pop $0
   DeleteRegValue HKCU "${RUN_KEY}" "tabgate"
   DeleteRegKey HKCU "${SCHEME_KEY}"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"

@@ -89,10 +89,23 @@ const update: Subcommand = async (context, [action]) => {
   return 0;
 };
 
+/** The installer adds its folder here, so that `tabgate` works by name. */
+const userPath: Subcommand = async (context, [action]) => {
+  if (action !== "add" && action !== "remove") {
+    context.write("Type: tabgate path add, or tabgate path remove.");
+    return 1;
+  }
+  const isChanged = await context.userPath[action]();
+  const done = action === "add" ? "tabgate is now on your PATH." : "tabgate left your PATH.";
+  context.write(isChanged ? `${done} Open a new terminal.` : "Your PATH did not need a change.");
+  return 0;
+};
+
 /** The program itself: start, stop, look at it and keep it up to date. */
 export const PROGRAM_SUBCOMMANDS: Readonly<Record<string, Subcommand>> = {
   autostart,
   open,
+  path: userPath,
   start,
   status,
   stop,

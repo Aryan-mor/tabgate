@@ -126,6 +126,7 @@ export const createRunAnswerer = ({
           activity.changed();
           onProgress();
         }),
+        appId,
       );
 
     if (headers.requestId === undefined) {

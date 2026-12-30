@@ -165,5 +165,5 @@ The same as `DELETE`.
 
 ### `DELETE /tabgate/v1/connection`
 
-Removes your program; its key stops working. `200`:
+Removes your program; its key stops working and its requests are stopped. `200`:
 `{"object":"tabgate.connection","deleted":true}`. Error: `permission_missing` for the `setup` key.
