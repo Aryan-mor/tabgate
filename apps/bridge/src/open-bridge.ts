@@ -2,6 +2,9 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createAccountsFile, type AccountsFile } from "@packages/bridge/accounts-file";
 import { openApiLink, type ApiLink } from "@packages/bridge/api/api-link";
+import { createAppBook, type AppBook } from "@packages/bridge/api/apps/app-book";
+import { createAppFile } from "@packages/bridge/api/apps/app-file";
+import { loadMasterKey } from "@packages/bridge/api/apps/app-key";
 import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
 import { createChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
@@ -22,6 +25,8 @@ export interface BridgeOptions {
   extensionPort: number;
   /** Where everything but the secrets is kept. */
   folder: string;
+  /** Keeps the key from which the keys of connected apps are made. */
+  masterKeyStore: TokenStore;
   pairingStore: PairingStore;
   report?: Report | undefined;
   tokenStore: TokenStore;
@@ -30,6 +35,7 @@ export interface BridgeOptions {
 export interface Bridge {
   accounts: AccountsFile;
   api: ApiLink;
+  apps: AppBook;
   /** Keeps the keys, so that programs and the extension still fit after the next start. */
   close: () => Promise<void>;
   extension: ExtensionLink;
@@ -41,6 +47,7 @@ export const openBridge = async ({
   apiPort,
   extensionPort,
   folder,
+  masterKeyStore,
   pairingStore,
   report,
   tokenStore,
@@ -78,7 +85,10 @@ export const openBridge = async ({
   // Set once the API is open. No request can arrive before that.
   let showActivity = (): void => undefined;
   try {
+    const masterKey = await loadMasterKey(masterKeyStore);
+    const apps = createAppBook(masterKey, createAppFile(file("apps.json")));
     const api = await openApiLink({
+      apps,
       conversations: createConversationFile(file("api-conversations.json")),
       flowProject: createFlowProjectFile(file("api-flow-project.json")),
       hostName: HOST_NAME,
@@ -100,6 +110,7 @@ export const openBridge = async ({
     return {
       accounts,
       api,
+      apps,
       close: async () => {
         // Before the connection, so that the orders to stop still reach the extension.
         await api.close();

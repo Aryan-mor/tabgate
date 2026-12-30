@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountsFile } from "@packages/bridge/accounts-file";
+import { createAppBook } from "@packages/bridge/api/apps/app-book";
 import { createWarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { Bridge } from "../open-bridge";
 import { readCommands } from "./read-commands";
@@ -36,6 +37,7 @@ beforeEach(() => {
       turnOff: vi.fn(),
       turnOn: vi.fn(),
     },
+    apps: createAppBook(),
     close: vi.fn(),
     extension: {
       close: vi.fn(),

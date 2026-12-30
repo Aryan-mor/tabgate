@@ -1,23 +1,34 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { APP_HOST } from "@packages/protocol/address";
-import { isAuthorized } from "../token";
 import { ApiError } from "./api-error";
+import { findCaller, type AppBook, type Caller } from "./apps/app-book";
 import { toWireJson } from "./wire";
 
-/** Only a program on this computer that has the key gets further. Checked before the body. */
-export const checkCaller = (request: IncomingMessage, port: number, token: string): void => {
-  const { authorization, host, origin } = request.headers;
+/** Keeps websites out, also one whose name was pointed at this computer. */
+export const checkLocal = (request: IncomingMessage, port: number): void => {
+  const { host, origin } = request.headers;
   if (host !== `${APP_HOST}:${port}` && host !== `localhost:${port}`) {
     throw new ApiError("forbidden", "Use the address 127.0.0.1.");
   }
-  // Programs send no `Origin`. Only a website in a browser does, and none may use this.
-  if (origin !== undefined) {
+  // Programs send neither. A `no-cors` GET of a website sends no `Origin`, but the other one.
+  const site = request.headers["sec-fetch-site"];
+  if (origin !== undefined || (site !== undefined && site !== "none")) {
     throw new ApiError("forbidden", "Websites cannot use this.");
   }
-  if (!isAuthorized(authorization, token)) {
+};
+
+/** Only a program that has a key gets further. Checked before the body. */
+export const checkCaller = (
+  request: IncomingMessage,
+  setupToken: string,
+  apps: AppBook,
+): Caller => {
+  const caller = findCaller(request.headers.authorization, setupToken, apps);
+  if (!caller) {
     throw new ApiError("invalid_api_key", "The API key is missing or wrong.");
   }
+  return caller;
 };
 
 export const readBody = async (request: IncomingMessage, maxBytes: number): Promise<Buffer> => {

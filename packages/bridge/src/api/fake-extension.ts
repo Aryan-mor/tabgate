@@ -12,9 +12,7 @@ import type { JobOrder, JobReport } from "@packages/protocol/jobs";
 import type { Peer } from "@packages/protocol/peer";
 import { createChromeJobs, type ChromeJobs } from "../extension-link/chrome-jobs";
 import { createWarningLock, type WarningLock } from "../warnings/warning-lock";
-import { serveApi, type ApiDoor } from "./api-server";
-import type { ConversationStore } from "./chat/conversations";
-import type { FlowProjectStore } from "./pictures/flow-project";
+import { serveApi, type ApiDoor, type ApiOptions } from "./api-server";
 
 export const TOKEN = "0123456789abcdef0123456789abcdef";
 
@@ -65,10 +63,9 @@ export interface FakeExtension {
 }
 
 /** For tests: the server with an extension that does what the test says. */
-export const startFakeExtension = async (stores?: {
-  conversations?: ConversationStore;
-  flowProject?: FlowProjectStore;
-}): Promise<FakeExtension> => {
+export const startFakeExtension = async (
+  options?: Partial<Pick<ApiOptions, "apps" | "conversations" | "flowProject">>,
+): Promise<FakeExtension> => {
   const warnings = createWarningLock();
   const chrome = createChromeJobs(() => [], warnings);
   const messages: ChatStart[] = [];
@@ -192,8 +189,7 @@ export const startFakeExtension = async (stores?: {
   };
 
   const door = await serveApi({
-    conversations: stores?.conversations,
-    flowProject: stores?.flowProject,
+    ...options,
     hostName: "The test",
     jobs: chrome.api,
     port: 0,

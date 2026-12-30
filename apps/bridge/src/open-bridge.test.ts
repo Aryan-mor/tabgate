@@ -24,6 +24,7 @@ const createMemoryStore = <Value>() => {
 };
 
 let folder: string;
+let masterKeyStore: TokenStore;
 let pairingStore: PairingStore;
 let tokenStore: TokenStore;
 let bridge: Bridge | undefined;
@@ -34,6 +35,7 @@ const open = async (changes: Partial<BridgeOptions> = {}): Promise<Bridge> => {
     apiPort: 0,
     extensionPort: 0,
     folder,
+    masterKeyStore,
     pairingStore,
     tokenStore,
     ...changes,
@@ -51,6 +53,7 @@ const takePort = async (): Promise<number> => {
 
 beforeEach(() => {
   folder = mkdtempSync(path.join(tmpdir(), "tabgate-"));
+  masterKeyStore = createMemoryStore<string>();
   pairingStore = createMemoryStore<Pairing>();
   tokenStore = createMemoryStore<string>();
 });
@@ -83,6 +86,14 @@ describe("bridge", () => {
     const second = await open();
     expect(second.warnings.read("flow")).toBe("Unusual activity.");
     expect(second.accounts.read()).toEqual(["someone@example.com"]);
+  });
+
+  it("keeps connected apps and their keys over a restart", async () => {
+    const first = await open();
+    const { key } = first.apps.add("Test app", []);
+    await first.close();
+    const second = await open();
+    expect(second.apps.find(key)?.name).toBe("Test app");
   });
 
   it.each(["apiPort", "extensionPort"] as const)("says when the %s is taken", async (port) => {

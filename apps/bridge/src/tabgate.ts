@@ -47,6 +47,7 @@ const start = async (): Promise<void> => {
       apiPort: API_PORT,
       extensionPort: APP_PORT,
       folder: dataFolder(),
+      masterKeyStore: createKeychainStore("master-key", tokenSchema),
       pairingStore: createKeychainStore("extension-pairing", pairingSchema),
       report,
       tokenStore: createKeychainStore("api-key", tokenSchema),

@@ -1,41 +1,18 @@
-import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { APP_HOST } from "@packages/protocol/address";
-import { MAX_FILE_BYTES, MAX_REFERENCES } from "@packages/protocol/limits";
 import type { JobDoor } from "../extension-link/chrome-jobs";
 import { portProblem } from "../port-problem";
 import { createActivity, type ApiActivity } from "./activity";
 import { ApiError, toApiError } from "./api-error";
-import { planChatCompletion } from "./chat/chat-completions";
-import { createConversation, readConversation } from "./chat/conversation-routes";
+import { createAppBook, type AppBook } from "./apps/app-book";
+import { chatRoutes } from "./chat/chat-routes";
 import { createConversationBook, type ConversationStore } from "./chat/conversations";
-import { CHAT_MODEL } from "./chat/request-parts";
-import { planResponse } from "./chat/responses";
-import { checkCaller, readBody, sendError, sendJson } from "./http";
-import { createKeptRuns } from "./kept-runs";
-import { planPicture } from "./pictures/ask-flow";
+import { checkCaller, checkLocal, sendError } from "./http";
+import { modelRoutes } from "./models";
 import { rememberFlowProject, type FlowProjectStore } from "./pictures/flow-project";
-import { IMAGE_MODEL, readEdit, readGeneration } from "./pictures/picture-request";
-import type { Plan } from "./run";
-import { openStream } from "./sse";
-
-const CONVERSATION_PATH = /^\/v1\/conversations\/([\w-]+)$/;
-/** A chat request carries the whole history, so this is far above one message. */
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
-/** All reference pictures as base64, which is a third longer than their bytes. */
-const MAX_PICTURE_BODY_BYTES =
-  Math.ceil((MAX_REFERENCES * MAX_FILE_BYTES * 4) / 3) + MAX_BODY_BYTES;
-
-const toModel = (id: string, ownedBy: string): object => ({
-  created: 0,
-  id,
-  object: "model",
-  ownedBy,
-});
-const MODELS = {
-  data: [toModel(CHAT_MODEL, "gemini"), toModel(IMAGE_MODEL, "flow")],
-  object: "list",
-};
+import { pictureRoutes } from "./pictures/picture-routes";
+import { findRoute } from "./route";
+import { createRunAnswerer } from "./run-answerer";
 
 export interface ApiDoor {
   activity: () => ApiActivity;
@@ -47,6 +24,8 @@ export interface ApiDoor {
 }
 
 export interface ApiOptions {
+  /** The connected apps. Without them, only apps that connect while it runs. */
+  apps?: AppBook | undefined;
   conversations?: ConversationStore | undefined;
   /** Where the Flow project of the API is kept. */
   flowProject?: FlowProjectStore | undefined;
@@ -61,10 +40,11 @@ export interface ApiOptions {
 }
 
 /**
- * Serves an OpenAI-style API to programs on this computer that have the key. Rejects when the port
+ * Serves an OpenAI-style API to programs on this computer that have a key. Rejects when the port
  * is taken.
  */
 export const serveApi = ({
+  apps = createAppBook(),
   conversations,
   flowProject,
   hostName,
@@ -73,94 +53,30 @@ export const serveApi = ({
   port,
   token,
 }: ApiOptions): Promise<ApiDoor> => {
-  const book = createConversationBook(conversations);
-  const project = rememberFlowProject(flowProject);
-  const attach = createKeptRuns();
   const activity = createActivity(onActivity);
   let isClosing = false;
+  const answer = createRunAnswerer({ activity, isClosing: () => isClosing });
 
-  const answer = (response: ServerResponse, key: string, { start, streamError }: Plan): void => {
-    // The caller can have left while the request was read.
-    if (response.destroyed) {
-      return;
-    }
-    if (isClosing) {
-      throw new ApiError("request_stopped", "The API was turned off.");
-    }
-    const { delivered, left, run } = attach(key, () => activity.track(start(activity.changed)));
-    response.once("finish", delivered);
-    response.once("close", () => {
-      if (!response.writableFinished) {
-        left();
-      }
-    });
-    const write = streamError ? openStream(response) : undefined;
-    void run.outcome.then((outcome) => {
-      if (response.destroyed) {
-        return;
-      }
-      if (write && streamError) {
-        write(outcome.ok ? outcome.reply.events : [streamError(outcome.error)]);
-      } else if (outcome.ok) {
-        sendJson(response, 200, outcome.reply.body);
-      } else {
-        sendError(response, outcome.error);
-      }
-    });
-  };
+  const keyedRoutes = [
+    ...modelRoutes,
+    ...chatRoutes({ answer, books: createConversationBook(conversations), jobs }),
+    ...pictureRoutes({ answer, jobs, project: rememberFlowProject(flowProject) }),
+  ];
 
   const route = async (
     request: IncomingMessage,
     response: ServerResponse,
     listening: number,
   ): Promise<void> => {
-    checkCaller(request, listening, token);
+    checkLocal(request, listening);
     const { pathname } = new URL(request.url ?? "/", `http://${APP_HOST}`);
-    const isPicture = pathname.startsWith("/v1/images/");
-    const bytes = await readBody(request, isPicture ? MAX_PICTURE_BODY_BYTES : MAX_BODY_BYTES);
-    const body = (): string => bytes.toString("utf8");
-    const run = (plan: Plan): void => {
-      const hash = createHash("sha256")
-        .update(plan.content ?? bytes)
-        .digest("hex");
-      answer(response, `${pathname}\n${hash}`, plan);
-    };
-    const conversationId = CONVERSATION_PATH.exec(pathname)?.[1];
-
-    switch (`${request.method} ${pathname}`) {
-      case "GET /v1/models": {
-        sendJson(response, 200, MODELS);
-        return;
-      }
-      case "POST /v1/chat/completions": {
-        run(planChatCompletion(jobs, book, body()));
-        return;
-      }
-      case "POST /v1/responses": {
-        run(planResponse(jobs, book, body()));
-        return;
-      }
-      case "POST /v1/images/generations": {
-        run(planPicture(jobs, project, readGeneration(body())));
-        return;
-      }
-      case "POST /v1/images/edits": {
-        const task = await readEdit(bytes, request.headers["content-type"] ?? "");
-        run(planPicture(jobs, project, task));
-        return;
-      }
-      case "POST /v1/conversations": {
-        sendJson(response, 200, createConversation(book, body()));
-        return;
-      }
-      default: {
-        if (request.method === "GET" && conversationId !== undefined) {
-          sendJson(response, 200, readConversation(book, conversationId));
-          return;
-        }
-        throw new ApiError("not_found", "There is no such address.");
-      }
+    // Before the address is looked at, so that a caller without a key learns nothing.
+    const caller = checkCaller(request, token, apps);
+    const keyed = findRoute(keyedRoutes, request, response, pathname);
+    if (!keyed) {
+      throw new ApiError("not_found", "There is no such address.");
     }
+    await keyed(caller);
   };
 
   const server = createServer((request, response) => {

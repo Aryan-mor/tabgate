@@ -13,9 +13,13 @@ export interface Attachment {
 
 /**
  * Keeps the runs whose caller left after the message was sent. The same request then gets that
- * run instead of sending the message again.
+ * run instead of sending the message again. A run is only ever given to the app that started it.
  */
-export const createKeptRuns = (): ((key: string, start: () => Run) => Attachment) => {
+export const createKeptRuns = (): ((
+  appId: string,
+  content: string,
+  start: () => Run,
+) => Attachment) => {
   const kept = new Map<string, Run>();
 
   const forget = (key: string, run: Run): void => {
@@ -37,7 +41,8 @@ export const createKeptRuns = (): ((key: string, start: () => Run) => Attachment
     }, KEEP_MS).unref();
   };
 
-  return (key, start) => {
+  return (appId, content, start) => {
+    const key = `${appId}\n${content}`;
     const run = kept.get(key) ?? start();
     return {
       delivered: () => {
