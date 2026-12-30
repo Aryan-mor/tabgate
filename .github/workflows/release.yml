@@ -1,0 +1,62 @@
+name: Release
+
+# Started by hand only. It makes a draft, which a person publishes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm check-types
+      - run: pnpm test
+      - run: pnpm build
+      - run: node packaging/windows/smoke-test.ts
+
+      - name: Build the installer, the zips and the checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (Get-Content apps/bridge/package.json -Raw | ConvertFrom-Json).version
+          "VERSION=$version" >> $env:GITHUB_ENV
+          $release = New-Item -ItemType Directory -Force release
+          $portable = Join-Path $env:RUNNER_TEMP "tabgate"
+          $license = Join-Path $env:RUNNER_TEMP "node-license"
+          $node = node --version
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$node/LICENSE" -OutFile $license
+          node packaging/windows/build-package.ts --out $portable --node-license $license
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
+            $env:PATH += ";${env:ProgramFiles(x86)}\NSIS"
+          }
+          makensis "/DVERSION=$version" "/DSOURCE=$portable" "/DOUTFILE=$release\tabgate-Setup-$version.exe" packaging/windows/tabgate.nsi
+          Compress-Archive -Path "$portable\*" -DestinationPath "$release\tabgate-$version-win-x64.zip"
+          Compress-Archive -Path "$portable\extension\*" -DestinationPath "$release\tabgate-extension-$version.zip"
+          $sums = Get-ChildItem $release -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          Set-Content -Path "$release\SHA256SUMS" -Value $sums -Encoding ascii
+
+      - name: Create the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:VERSION" (Get-ChildItem release -File).FullName `
+            --draft --title "tabgate $env:VERSION" --target $env:GITHUB_SHA --generate-notes
