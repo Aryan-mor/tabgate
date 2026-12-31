@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.2
+
+### Fixed
+
+- Tolerant Gemini prompt verification (`verifyPastedText`) handles editor normalisations such as
+  joined/split lines, blank lines, indents, CRLF, NBSP, zero-width characters, and dropped
+  single-character lines while still checking the message marker, length ratio, and end of the
+  message. Also reads `.value` for textarea editors and expands Gemini's prompt box selector for
+  `rich-textarea` / `.ql-editor`.
+- Robust Gemini Send button detection (`find-send.ts`) and fallback chain: `chrome.debugger` click
+  on the best unobstructed send button in the active composer, then trusted `Ctrl+Enter`, then
+  trusted `Enter`, then script click, then learned recipe, then waiting for the user's send while
+  learning from the click. Verifies send started before trying the next strategy so messages are
+  never sent twice, and logs which strategy worked.
+- Manual escape hatch when prompt pasting/verification or automatic sending fails: tries
+  `execCommand("insertText")` if paste leaves the box empty, copies the full message to the
+  clipboard when needed, shows `"tabgate could not send this. Please check the text and press Send
+yourself"`, and waits for the user's send before failing with the real reason.
+
+### Added
+
+- `POST /tabgate/v1/requests/{id}/manual-answer` so callers can submit Gemini's answer text manually
+  for a waiting or working chat request, stopping the Chrome job and saving the answer in the
+  conversation history. Adds the `request_already_finished` (`409`) error code.
+- Extension auto-reload on bridge version upgrade: the bridge includes its version in the `ready`
+  handshake message and the extension reloads itself once when a newer `major.minor.patch` bridge
+  connects (guarded in persistent storage to avoid reload loops).
+
 ## 0.4.1
 
 ### Fixed
