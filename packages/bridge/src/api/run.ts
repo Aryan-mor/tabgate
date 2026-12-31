@@ -29,6 +29,8 @@ export interface Run {
   /** Never rejects, because nobody may be waiting for it. */
   outcome: Promise<Outcome>;
   progress: () => JobProgress;
+  /** Completes a waiting chat request with an answer pasted by the user. */
+  submitAnswer?: (answer: string) => boolean;
   /** Resolves when a chat was reported. Only a message has it. */
   whenOpened?: Promise<unknown>;
 }
@@ -71,12 +73,18 @@ export const createOutcome = (
 ): {
   fail: (code: ApiErrorCode, message: string) => void;
   outcome: Promise<Outcome>;
-  succeed: (reply: () => Reply) => void;
+  succeed: (reply: () => Reply) => boolean;
 } => {
   const { promise: outcome, resolve } = Promise.withResolvers<Outcome>();
-  const settle = (result: Outcome): void => {
+  let isSettled = false;
+  const settle = (result: Outcome): boolean => {
+    if (isSettled) {
+      return false;
+    }
+    isSettled = true;
     onSettle();
     resolve(result);
+    return true;
   };
   return {
     fail: (code, message) => {
@@ -85,10 +93,13 @@ export const createOutcome = (
     outcome,
     // Never throws: a hook of a job that throws would close the connection to the extension.
     succeed: (reply) => {
+      if (isSettled) {
+        return false;
+      }
       try {
-        settle({ ok: true, reply: reply() });
+        return settle({ ok: true, reply: reply() });
       } catch (error) {
-        settle({ error: toApiError(error), ok: false });
+        return settle({ error: toApiError(error), ok: false });
       }
     },
   };

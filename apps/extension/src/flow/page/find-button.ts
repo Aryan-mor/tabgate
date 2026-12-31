@@ -1,10 +1,8 @@
 import { findAll, isVisible } from "../../page/dom";
+import { hasArea, hitPoint, type Point } from "../../page/hit-point";
 import { SELECTORS, TEXTS } from "./selectors";
 
-export interface Point {
-  x: number;
-  y: number;
-}
+export { hitPoint, type Point };
 
 const NON_GENERATE_SELECTORS = [
   SELECTORS.addIngredients,
@@ -14,55 +12,10 @@ const NON_GENERATE_SELECTORS = [
   SELECTORS.settings,
 ].join(", ");
 
-const POINT_FRACTIONS: readonly (readonly [number, number])[] = [
-  [0.5, 0.5],
-  [0.3, 0.3],
-  [0.7, 0.3],
-  [0.3, 0.7],
-  [0.7, 0.7],
-];
-
 const MAX_COMPOSER_DEPTH = 6;
 
 const isEnabledButton = (element: Element): element is HTMLButtonElement =>
   element instanceof HTMLButtonElement && !element.disabled && element.ariaDisabled !== "true";
-
-const hasArea = (element: Element): boolean => {
-  const box = element.getBoundingClientRect();
-  return box.width > 0 && box.height > 0;
-};
-
-const isInViewport = ({ x, y }: Point): boolean => {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  if (width <= 0 || height <= 0) {
-    return true;
-  }
-  return x >= 0 && y >= 0 && x < width && y < height;
-};
-
-/** Returns an unobstructed point inside the button and viewport, trying center before inner corners. */
-export const hitPoint = (button: HTMLElement): Point | undefined => {
-  const box = button.getBoundingClientRect();
-  if (box.width <= 0 || box.height <= 0) {
-    return undefined;
-  }
-  const fromPoint = typeof document.elementFromPoint === "function";
-  for (const [fx, fy] of POINT_FRACTIONS) {
-    const point = { x: box.left + box.width * fx, y: box.top + box.height * fy };
-    if (!isInViewport(point)) {
-      continue;
-    }
-    if (!fromPoint) {
-      return point;
-    }
-    const target = document.elementFromPoint(point.x, point.y);
-    if (target !== null && button.contains(target)) {
-      return point;
-    }
-  }
-  return undefined;
-};
 
 /** Returns the active visible prompt editor, preferring an expanded overlay when multiple exist. */
 export const activePromptBox = (): HTMLElement | undefined => {

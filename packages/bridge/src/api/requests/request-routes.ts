@@ -1,14 +1,23 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { MAX_ANSWER_LENGTH } from "@packages/protocol/limits";
 import { ApiError } from "../api-error";
 import type { Caller } from "../apps/app-book";
-import { parseValue, sendError, sendJson } from "../http";
+import { MAX_CHAT_BODY_BYTES } from "../chat/chat-routes";
+import { parseBody, parseValue, readBody, sendError, sendJson } from "../http";
 import type { Exchange, Route } from "../route";
 import type { KeptRequest, RequestBook } from "./request-book";
 import { requestView } from "./request-view";
 
 const MAX_WAIT_SECONDS = 25;
 const REQUEST_PATH = /^\/tabgate\/v1\/requests\/([\w-]+)$/;
+
+const manualAnswerSchema = z.object({
+  answer: z
+    .string()
+    .max(MAX_ANSWER_LENGTH)
+    .refine((text) => text.trim().length > 0, { error: "The answer must not be empty." }),
+});
 
 const pollSchema = z.object({
   /** The revision the app knows. The answer waits until there is a newer one. */
@@ -80,6 +89,20 @@ export const requestRoutes = (book: RequestBook): Route<[Caller]>[] => {
     sendJson(exchange.response, 200, requestView(kept));
   };
 
+  const manualAnswer = async (exchange: Exchange, caller: Caller): Promise<void> => {
+    const kept = find(exchange, caller);
+    const bytes = await readBody(exchange.request, MAX_CHAT_BODY_BYTES);
+    const { answer } = parseBody(bytes.toString("utf8"), manualAnswerSchema);
+    if (kept.run.progress().kind !== "message" || !kept.run.submitAnswer) {
+      throw new ApiError("invalid_request", "Only a chat request can take a manual answer.");
+    }
+    if (kept.outcome() || !kept.run.submitAnswer(answer)) {
+      throw new ApiError("request_already_finished", "This request already finished.");
+    }
+    await kept.run.outcome;
+    sendJson(exchange.response, 200, requestView(kept));
+  };
+
   return [
     {
       handle: async (exchange, caller) => {
@@ -103,5 +126,10 @@ export const requestRoutes = (book: RequestBook): Route<[Caller]>[] => {
     },
     { handle: cancel, method: "DELETE", path: REQUEST_PATH },
     { handle: cancel, method: "POST", path: /^\/tabgate\/v1\/requests\/([\w-]+)\/cancel$/ },
+    {
+      handle: manualAnswer,
+      method: "POST",
+      path: /^\/tabgate\/v1\/requests\/([\w-]+)\/manual-answer$/,
+    },
   ];
 };

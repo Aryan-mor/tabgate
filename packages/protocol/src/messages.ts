@@ -32,7 +32,7 @@ export type ExtensionMessage = z.infer<typeof extensionMessageSchema>;
 export const appMessageSchema = z.discriminatedUnion("type", [
   z.object({ secret: hex32Schema, type: z.literal("paired") }),
   z.object({ nonce: hex32Schema, proof: hex32Schema, type: z.literal("challenge") }),
-  z.object({ type: z.literal("ready") }),
+  z.object({ type: z.literal("ready"), version: z.string().min(1).max(32).optional() }),
   z.object({ reason: z.enum(REFUSALS), type: z.literal("refused") }),
   z.object({ type: z.literal("unpaired") }),
   chatOrderSchema,

@@ -21,6 +21,8 @@ interface SecretStore {
 }
 
 interface AppLinkOptions {
+  /** Returns true when it initiated an extension reload and this connection should close. */
+  onBridgeVersion?: (version: string | undefined) => Promise<boolean>;
   onConnected: OnConnected<JobOrder, JobReport>;
   onRecipes?: (recipes: LearnedRecipe[]) => void;
   onState: (state: LinkState) => void;
@@ -56,7 +58,10 @@ const expect = async <Type extends AppMessage["type"]>(
 };
 
 /** The extension proves itself only after the app did. */
-const proveBothSides = async (channel: AppChannel, secret: string): Promise<void> => {
+const proveBothSides = async (
+  channel: AppChannel,
+  secret: string,
+): Promise<Extract<AppMessage, { type: "ready" }>> => {
   const nonce = randomHex();
   channel.send({ nonce, type: "connect" });
   const challenge = await expect(channel, "challenge");
@@ -65,7 +70,7 @@ const proveBothSides = async (channel: AppChannel, secret: string): Promise<void
     throw new Refusal("notPaired");
   }
   channel.send({ proof: await createProof(secret, "extension", nonces), type: "prove" });
-  await expect(channel, "ready");
+  return expect(channel, "ready");
 };
 
 /** Hands over the app's orders until the app removes the pairing. Rejects when the app closes. */
@@ -107,6 +112,7 @@ const toPairProblem = (error: unknown): PairProblem =>
 
 /** Keeps one connection to the app and makes sure it really is the paired app. */
 export const createAppLink = ({
+  onBridgeVersion,
   onConnected,
   onRecipes,
   onState,
@@ -147,13 +153,18 @@ export const createAppLink = ({
   const open = async (readSecret: (channel: AppChannel) => Promise<string>): Promise<void> => {
     const channel: AppChannel = openChannel(await openSocket(), appMessageSchema);
     const deadline = setTimeout(channel.close, HANDSHAKE_TIMEOUT_MS);
+    let ready: Extract<AppMessage, { type: "ready" }>;
     try {
-      await proveBothSides(channel, await readSecret(channel));
+      ready = await proveBothSides(channel, await readSecret(channel));
     } catch (error) {
       channel.close();
       throw error;
     } finally {
       clearTimeout(deadline);
+    }
+    if (onBridgeVersion && (await onBridgeVersion(ready.version))) {
+      channel.close();
+      return;
     }
     active = channel;
     onState("connected");

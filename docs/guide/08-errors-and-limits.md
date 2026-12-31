@@ -19,35 +19,36 @@ An error has the shape of the OpenAI API:
 
 ## Codes
 
-| Code                      | HTTP | Retry | Meaning                                                                    |
-| ------------------------- | ---- | ----- | -------------------------------------------------------------------------- |
-| `account_not_allowed`     | 403  | no    | None of the requested accounts is allowed                                  |
-| `app_not_found`           | 404  | no    | The connection was removed                                                 |
-| `connect_busy`            | 409  | no    | Another connection request is open, or too many failed                     |
-| `connect_denied`          | 403  | no    | The person said no                                                         |
-| `connect_expired`         | 410  | no    | The connection request ran out or was used                                 |
-| `context_length_exceeded` | 400  | no    | The message is too long for Gemini                                         |
-| `conversation_busy`       | 409  | yes   | An earlier message of this chat is still being answered                    |
-| `conversation_moved_on`   | 400  | no    | The chat went on after that response                                       |
-| `conversation_not_found`  | 404  | no    | Unknown conversation or response, or the chat is gone in Gemini            |
-| `extension_offline`       | 503  | yes   | Chrome or the extension is not connected                                   |
-| `flow_minors_refusal`     | 422  | no    | Flow refused a picture of a minor (even after retrying without people)     |
-| `forbidden`               | 403  | no    | Wrong `Host`, a website, or a wrong verifier                               |
-| `invalid_api_key`         | 401  | no    | The key is missing or wrong                                                |
-| `invalid_request`         | 400  | no    | The request does not fit, or is too large                                  |
-| `line_full`               | 429  | yes   | Too many requests are waiting                                              |
-| `model_not_found`         | 404  | no    | Another model than `gemini-web` or `flow-image`                            |
-| `not_found`               | 404  | no    | No such address, project or connection request                             |
-| `page_failed`             | 422  | no    | The job failed on the page, or Chrome was lost. It may have been sent      |
-| `permission_missing`      | 403  | no    | Removing the built-in `setup` key, which is not a connection               |
-| `request_id_used`         | 409  | no    | This request id was used for other content                                 |
-| `request_not_finished`    | 409  | no    | There is no result yet                                                     |
-| `request_not_found`       | 404  | no    | Unknown, expired or lost in a restart                                      |
-| `request_stopped`         | 422  | no    | The request was stopped or cancelled, or the API closed                    |
-| `server_error`            | 500  | no    | Something else failed                                                      |
-| `site_warning`            | 403  | no    | Google warned. A person must lift it on tabgate's control page             |
-| `unsupported_parameter`   | 400  | no    | Asks for something tabgate cannot do                                       |
-| `warning_changed`         | 409  | no    | Only on tabgate's own page: a newer warning replaced the one that was seen |
+| Code                       | HTTP | Retry | Meaning                                                                    |
+| -------------------------- | ---- | ----- | -------------------------------------------------------------------------- |
+| `account_not_allowed`      | 403  | no    | None of the requested accounts is allowed                                  |
+| `app_not_found`            | 404  | no    | The connection was removed                                                 |
+| `connect_busy`             | 409  | no    | Another connection request is open, or too many failed                     |
+| `connect_denied`           | 403  | no    | The person said no                                                         |
+| `connect_expired`          | 410  | no    | The connection request ran out or was used                                 |
+| `context_length_exceeded`  | 400  | no    | The message is too long for Gemini                                         |
+| `conversation_busy`        | 409  | yes   | An earlier message of this chat is still being answered                    |
+| `conversation_moved_on`    | 400  | no    | The chat went on after that response                                       |
+| `conversation_not_found`   | 404  | no    | Unknown conversation or response, or the chat is gone in Gemini            |
+| `extension_offline`        | 503  | yes   | Chrome or the extension is not connected                                   |
+| `flow_minors_refusal`      | 422  | no    | Flow refused a picture of a minor (even after retrying without people)     |
+| `forbidden`                | 403  | no    | Wrong `Host`, a website, or a wrong verifier                               |
+| `invalid_api_key`          | 401  | no    | The key is missing or wrong                                                |
+| `invalid_request`          | 400  | no    | The request does not fit, or is too large                                  |
+| `line_full`                | 429  | yes   | Too many requests are waiting                                              |
+| `model_not_found`          | 404  | no    | Another model than `gemini-web` or `flow-image`                            |
+| `not_found`                | 404  | no    | No such address, project or connection request                             |
+| `page_failed`              | 422  | no    | The job failed on the page, or Chrome was lost. It may have been sent      |
+| `permission_missing`       | 403  | no    | Removing the built-in `setup` key, which is not a connection               |
+| `request_already_finished` | 409  | no    | The request already finished, so no manual answer can be submitted         |
+| `request_id_used`          | 409  | no    | This request id was used for other content                                 |
+| `request_not_finished`     | 409  | no    | There is no result yet                                                     |
+| `request_not_found`        | 404  | no    | Unknown, expired or lost in a restart                                      |
+| `request_stopped`          | 422  | no    | The request was stopped or cancelled, or the API closed                    |
+| `server_error`             | 500  | no    | Something else failed                                                      |
+| `site_warning`             | 403  | no    | Google warned. A person must lift it on tabgate's control page             |
+| `unsupported_parameter`    | 400  | no    | Asks for something tabgate cannot do                                       |
+| `warning_changed`          | 409  | no    | Only on tabgate's own page: a newer warning replaced the one that was seen |
 
 ## Limits
 

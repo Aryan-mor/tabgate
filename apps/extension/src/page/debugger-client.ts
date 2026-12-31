@@ -1,6 +1,6 @@
 import { clickResultSchema, type DebuggerRequest } from "../flow/flow-messages";
-import { hitPoint } from "../flow/page/find-button";
 import { wait } from "./dom";
+import { hitPoint } from "./hit-point";
 
 const SCROLL_SETTLE_MS = 100;
 /** For Chrome's bar about the debugger to take its place. */
@@ -77,7 +77,11 @@ export const focusAndPressEnter = async (
   scrollIntoView(element, "nearest");
   await wait(SCROLL_SETTLE_MS);
   element.focus();
-  if (document.activeElement !== element) {
+  const active = document.activeElement;
+  if (
+    active !== element &&
+    !(active !== null && typeof element.contains === "function" && element.contains(active))
+  ) {
     await ask({ type: "releaseDebugger" });
     return { ok: false, reason: "element did not take focus" };
   }

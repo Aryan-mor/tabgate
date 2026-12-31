@@ -24,6 +24,7 @@ interface ExtensionLinkOptions {
   onStatus: (status: ExtensionStatus) => void;
   port: number;
   store: PairingStore;
+  version?: string | undefined;
 }
 
 export interface ExtensionLink {
@@ -92,6 +93,7 @@ export const openExtensionLink = async ({
   onStatus,
   port,
   store,
+  version,
 }: ExtensionLinkOptions): Promise<ExtensionLink> => {
   const codes = createPairingCodes();
   let pairing = await store.read();
@@ -167,7 +169,7 @@ export const openExtensionLink = async ({
     try {
       await authenticate(channel, origin);
       clearTimeout(deadline);
-      channel.send({ type: "ready" });
+      channel.send({ type: "ready", ...(version === undefined ? {} : { version }) });
       setActive(channel);
       await readUntilClosed(channel, onConnected(channel.send), onRecipeEvent);
     } catch (error) {

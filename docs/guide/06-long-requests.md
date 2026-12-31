@@ -50,6 +50,9 @@ A request that is refused before it starts gets the ordinary error, not `202`.
   Before the end it gives `409 request_not_finished`.
 - `POST /tabgate/v1/requests/{id}/cancel` (or `DELETE /tabgate/v1/requests/{id}`) stops it. It can
   be repeated. If `sent` is `true`, the message or picture may still appear in Google.
+- `POST /tabgate/v1/requests/{id}/manual-answer` with `{"answer":"…"}` completes a waiting or
+  working chat request with an answer the person pasted themselves (for example after sending or
+  reading Gemini manually), and stops the Chrome job. Then read `/result` as usual.
 
 ## What is kept
 

@@ -103,6 +103,7 @@ const openExtension = async (
     },
     port: extensionPort,
     store: pairingStore,
+    version: manifest.version,
   });
   const status = extension.status();
   if (status.state === "unavailable") {

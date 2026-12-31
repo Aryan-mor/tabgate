@@ -13,12 +13,14 @@ import { createAppLink } from "./link/app-link";
 import { LINK_STATE_KEY } from "./link/link-state";
 import { popupMessageSchema } from "./link/popup-messages";
 import { protectSecret, readSecret, removeSecret, writeSecret } from "./link/secret-store";
+import { createVersionReloader } from "./link/version-reload";
 import { recipePageRequestSchema } from "./recipes/recipe-messages";
 
 const RECONNECT_ALARM = "reconnect";
 /** The shortest period Chrome allows. */
 const RECONNECT_MINUTES = 0.5;
 const RECIPES_CACHE_KEY = "learnedRecipes";
+const RELOAD_ATTEMPT_KEY = "reloadAttemptedVersion";
 
 let cachedRecipes: LearnedRecipe[] = [];
 
@@ -33,7 +35,23 @@ const openSocket = (): Promise<WebSocket> =>
     });
   });
 
+const handleBridgeVersion = createVersionReloader({
+  currentVersion: chrome.runtime.getManifest().version,
+  reload: () => {
+    chrome.runtime.reload();
+  },
+  store: {
+    read: async () => {
+      const saved = await chrome.storage.local.get(RELOAD_ATTEMPT_KEY);
+      return typeof saved[RELOAD_ATTEMPT_KEY] === "string" ? saved[RELOAD_ATTEMPT_KEY] : undefined;
+    },
+    remove: () => chrome.storage.local.remove(RELOAD_ATTEMPT_KEY),
+    write: (version) => chrome.storage.local.set({ [RELOAD_ATTEMPT_KEY]: version }),
+  },
+});
+
 const link = createAppLink({
+  onBridgeVersion: handleBridgeVersion,
   onConnected: connectDesks,
   onRecipes: (recipes) => {
     cachedRecipes = recipes;

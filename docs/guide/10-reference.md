@@ -137,6 +137,14 @@ Cancels. `200`: the request object.
 
 The same as `DELETE`.
 
+### `POST /tabgate/v1/requests/{id}/manual-answer`
+
+Body: `{"answer":"…"}`. Completes a waiting or working chat request with the answer text the
+person pasted, stops the Chrome job, and saves the answer in the conversation history.
+`200`: the request object with `status: "done"`. Fetch the formatted reply from `/result`.
+Errors: `invalid_request` (empty answer or picture request), `request_already_finished`,
+`request_not_found`.
+
 ## Connection (key)
 
 ### `GET /tabgate/v1/status`

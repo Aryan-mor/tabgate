@@ -213,6 +213,58 @@ describe("an async request", () => {
   });
 });
 
+describe("manual answer", () => {
+  const submit = (id: string, body: unknown, key = TOKEN): Promise<TestAnswer> =>
+    testCall(fake.door.port, `/tabgate/v1/requests/${id}/manual-answer`, {
+      body,
+      key,
+      method: "POST",
+    });
+
+  it("completes a waiting chat request and stops the Chrome job", async () => {
+    fake.pace = "preparing";
+    const id = randomUUID();
+    await post("/v1/chat/completions", id, chat);
+    await until(id, { kind: "chat", step: "preparing" });
+
+    const manual = await submit(id, { answer: '{"ok":true}' });
+    expect(manual.status).toBe(200);
+    expect(manual.body).toMatchObject({ id, status: "done" });
+    expect(fake.stopped).toHaveLength(1);
+
+    const result = await get(`${id}/result`);
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({
+      choices: [{ message: { content: '{"ok":true}', role: "assistant" } }],
+      object: "chat.completion",
+    });
+  });
+
+  it("refuses empty answers, picture requests, finished requests, and other apps", async () => {
+    fake.pace = "preparing";
+    const chatId = randomUUID();
+    await post("/v1/chat/completions", chatId, chat);
+    await until(chatId, { step: "preparing" });
+
+    const { key: otherKey } = apps.add("Other", []);
+    expect((await submit(chatId, { answer: "hi" }, otherKey)).status).toBe(404);
+    expect((await submit(chatId, { answer: "   " })).body).toMatchObject({
+      error: { code: "invalid_request" },
+    });
+
+    const picId = randomUUID();
+    await draw(picId);
+    expect((await submit(picId, { answer: "hi" })).body).toMatchObject({
+      error: { code: "invalid_request" },
+    });
+
+    await submit(chatId, { answer: "done" });
+    const again = await submit(chatId, { answer: "later" });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ error: { code: "request_already_finished" } });
+  });
+});
+
 describe("a request that nobody asks about", () => {
   beforeEach(async () => {
     await fake.door.close();

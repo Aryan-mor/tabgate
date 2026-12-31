@@ -18,6 +18,7 @@ export type ApiErrorCode =
   | "not_found"
   | "page_failed"
   | "permission_missing"
+  | "request_already_finished"
   | "request_id_used"
   | "request_not_finished"
   | "request_not_found"
@@ -47,6 +48,7 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["not_found", 404],
   ["page_failed", 422],
   ["permission_missing", 403],
+  ["request_already_finished", 409],
   ["request_id_used", 409],
   ["request_not_finished", 409],
   ["request_not_found", 404],

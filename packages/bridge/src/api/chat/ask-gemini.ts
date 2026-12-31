@@ -116,6 +116,16 @@ export const askGemini = (
     opened: () => reported,
     outcome,
     progress: () => ({ kind: "message", step }),
+    submitAnswer: (answer) => {
+      const accepted = succeed(() => {
+        keep(answer);
+        return reply(answer);
+      });
+      if (accepted) {
+        stop();
+      }
+      return accepted;
+    },
     whenOpened,
   };
 };
