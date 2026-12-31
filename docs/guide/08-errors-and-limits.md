@@ -31,6 +31,7 @@ An error has the shape of the OpenAI API:
 | `conversation_moved_on`   | 400  | no    | The chat went on after that response                                       |
 | `conversation_not_found`  | 404  | no    | Unknown conversation or response, or the chat is gone in Gemini            |
 | `extension_offline`       | 503  | yes   | Chrome or the extension is not connected                                   |
+| `flow_minors_refusal`     | 422  | no    | Flow refused a picture of a minor (even after retrying without people)     |
 | `forbidden`               | 403  | no    | Wrong `Host`, a website, or a wrong verifier                               |
 | `invalid_api_key`         | 401  | no    | The key is missing or wrong                                                |
 | `invalid_request`         | 400  | no    | The request does not fit, or is too large                                  |
@@ -56,6 +57,7 @@ An error has the shape of the OpenAI API:
 | Message to Gemini, with history and labels     | 31,000 characters         |
 | Answer of Gemini                               | 200,000 characters        |
 | Reference pictures                             | 5, each up to 30 MB       |
+| Reference description                          | 500 characters            |
 | Accounts in the list or header                 | 5                         |
 | Body of chat, responses and conversations      | 4 MB                      |
 | Body of connect, redeem, prove and project     | 4 KB                      |

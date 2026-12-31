@@ -95,8 +95,13 @@ Headers: `X-Tabgate-Request-Id`, `Prefer`, `X-Tabgate-Project`, `X-Tabgate-Accou
 
 ### `POST /v1/images/edits`
 
-A form (`prompt`, `image` or `image[]`, and the fields above) or JSON with
-`images: [{"image_url":"data:…;base64,…"}]`. Headers and answer as for generations.
+A form (`prompt`, `image` or `image[]`, optional `references` JSON metadata array, and the fields
+above) or JSON with `images: [{"image_url":"data:…;base64,…","minor":false,"kind":"person","description":"…"}]`.
+`minor`, `kind` (`person`, `place`, `object`) and `description` (up to 500 characters) are optional.
+When `minor` is `true`, `image_url` (or the form file) may be omitted and Flow never receives that
+picture. Headers and answer as for generations. On a minors refusal, tabgate retries once with all
+person/unclassified references in words (keeping `place` and `object`), or returns
+`flow_minors_refusal`.
 
 ## Projects (key)
 

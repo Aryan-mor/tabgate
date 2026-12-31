@@ -7,6 +7,12 @@ import { startFlowJob } from "../../flow/flow-job";
 import { createOutcome, failureCode, refusalError, type Plan, type Reply, type Run } from "../run";
 import { now } from "../wire";
 import type { FlowProjectStore } from "./flow-project";
+import {
+  FLOW_MINORS_MESSAGE,
+  isMinorsRefusalText,
+  planPictureVariants,
+  type PictureVariant,
+} from "./minors";
 import { readPicture } from "./picture-bytes";
 import type { PictureTask } from "./picture-request";
 
@@ -40,7 +46,7 @@ export interface PictureOptions {
   task: PictureTask;
 }
 
-/** Starts the job. Throws when nothing started. */
+/** Starts the job, retrying once without person references on a minors refusal. */
 const askFlow = (
   jobs: JobDoor,
   project: FlowProjectStore,
@@ -48,40 +54,72 @@ const askFlow = (
   onProgress: () => void,
 ): Run => {
   const { fail, outcome, succeed } = createOutcome();
+  const { first, retry } = planPictureVariants(task.request, task.references);
   let step: PictureStep | "inLine" = "inLine";
+  let isRetrying = false;
+  let isCancelled = false;
   let opened: string | null = null;
-  const started = startFlowJob(
-    jobs,
-    { ...task, accounts, flowProject: () => project.read() ?? NEW_FLOW_PROJECT },
-    {
-      onFailed: (problem, isWarning = false, reason) => {
-        fail(failureCode(isWarning, reason), problem);
+  let stopCurrent = (): void => undefined;
+
+  const setStep = (next: PictureStep | "inLine"): void => {
+    step = next;
+    onProgress();
+  };
+
+  const launch = (variant: PictureVariant, isRetry: boolean) =>
+    startFlowJob(
+      jobs,
+      { ...variant, accounts, flowProject: () => project.read() ?? NEW_FLOW_PROJECT },
+      {
+        onFailed: (problem, isWarning = false, reason) => {
+          if (isCancelled) {
+            return;
+          }
+          const minorsRefusal = !reason && !isWarning && isMinorsRefusalText(problem);
+          if (!minorsRefusal) {
+            fail(failureCode(isWarning, reason), problem);
+            return;
+          }
+          if (!isRetry && retry) {
+            const next = launch(retry, true);
+            if (!next.ok) {
+              const error = refusalError(next);
+              fail(error.code, error.message);
+              return;
+            }
+            isRetrying = true;
+            stopCurrent = next.stop;
+            setStep(next.step);
+            return;
+          }
+          fail("flow_minors_refusal", FLOW_MINORS_MESSAGE);
+        },
+        onFile: (file) => {
+          succeed(() => pictureReply(file));
+        },
+        onOpened: (path) => {
+          opened = path;
+          project.write(path);
+          onProgress();
+        },
+        onStep: setStep,
       },
-      onFile: (file) => {
-        succeed(() => pictureReply(file));
-      },
-      onOpened: (path) => {
-        opened = path;
-        project.write(path);
-        onProgress();
-      },
-      onStep: (next) => {
-        step = next;
-        onProgress();
-      },
-    },
-  );
+    );
+
+  const started = launch(first, false);
   if (!started.ok) {
     throw refusalError(started);
   }
+  stopCurrent = started.stop;
   step = started.step;
 
   return {
     cancel: () => {
-      started.stop();
+      isCancelled = true;
+      stopCurrent();
       fail("request_stopped", "The request was stopped.");
     },
-    isSent: () => SENT_STEPS.has(step),
+    isSent: () => isRetrying || SENT_STEPS.has(step),
     opened: () => opened,
     outcome,
     progress: () => ({ kind: "picture", step }),
@@ -96,7 +134,12 @@ export const planPicture = (
   // Not the body: a form is written differently each time it is sent.
   content: JSON.stringify([
     options.task.request,
-    ...options.task.references.map(({ bytes }) => createHash("sha256").update(bytes).digest("hex")),
+    ...options.task.references.map(({ description, file, kind, minor }) => [
+      minor,
+      kind ?? null,
+      description ?? null,
+      file ? createHash("sha256").update(file.bytes).digest("hex") : null,
+    ]),
   ]),
   start: (onProgress) => askFlow(jobs, project, options, onProgress),
 });

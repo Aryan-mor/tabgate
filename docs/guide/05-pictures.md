@@ -4,9 +4,36 @@
 `output_format` (`png`, `jpeg` or `webp`) and `size` as `<width>x<height>`.
 
 - `POST /v1/images/generations` with `prompt` (up to 10,000 characters).
-- `POST /v1/images/edits` with one to five reference pictures: a form with `image` or `image[]`
-  files, or JSON with `images: [{ "image_url": "data:image/png;base64,…" }]`. Each picture is PNG,
-  JPEG or WebP up to 30 MB. File ids and web addresses are refused: tabgate fetches nothing.
+- `POST /v1/images/edits` with one to five uploaded reference pictures: a form with `image` or
+  `image[]` files, or JSON with `images: [{ "image_url": "data:image/png;base64,…" }]`. Each
+  picture is PNG, JPEG or WebP up to 30 MB. File ids and web addresses are refused: tabgate fetches
+  nothing.
+
+## Minors and reference metadata
+
+Google Flow refuses pictures of minors (under 18), including ones it drew itself. Callers can mark
+each reference with optional fields:
+
+- In JSON (`POST /v1/images/edits`), each item in `images` accepts optional `minor` (`boolean`),
+  `kind` (`"person"`, `"place"` or `"object"`) and `description` (up to 500 characters). When
+  `minor` is `true`, `image_url` may be omitted.
+- In a form, send an optional `references` field containing a JSON array of
+  `{ "minor"?, "kind"?, "description"? }` aligned with `image` / `image[]` (or omitting the files
+  of entries with `minor: true`).
+
+Old callers that omit these fields keep working unchanged.
+
+- When `minor` is `true`, tabgate never uploads that picture to Flow. It puts `description` (if
+  given) into the prompt, renumbers any `Image N` references, and adds a framing line (from behind,
+  at a distance or partly turned away, face not the focus), keeping the prompt within 10,000
+  characters.
+- If Flow refuses a picture with text about minors and pictures (for example, _"Flow doesn't
+  support uploading or referencing photos of minors right now."_), tabgate retries once with every
+  `person` or unclassified reference turned into words while keeping `place` and `object`
+  references. It skips the retry if it would be identical to the first try.
+- If it still fails, the request returns HTTP `422` with code `flow_minors_refusal` and message
+  `"Google Flow does not accept pictures of children. This picture needs another image system."` so
+  callers can mark the shot.
 
 ## Shape and size
 

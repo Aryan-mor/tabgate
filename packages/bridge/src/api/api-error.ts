@@ -9,6 +9,7 @@ export type ApiErrorCode =
   | "conversation_moved_on"
   | "conversation_not_found"
   | "extension_offline"
+  | "flow_minors_refusal"
   | "forbidden"
   | "invalid_api_key"
   | "invalid_request"
@@ -37,6 +38,7 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["conversation_moved_on", 400],
   ["conversation_not_found", 404],
   ["extension_offline", 503],
+  ["flow_minors_refusal", 422],
   ["forbidden", 403],
   ["invalid_api_key", 401],
   ["invalid_request", 400],

@@ -44,7 +44,7 @@ export interface FakeExtension {
   chrome: ChromeJobs;
   /** The job fails, with or without a warning of the site. */
   fail: (order: ChatStart, isWarning?: boolean) => void;
-  failPicture: (picture: FakePicture, isWarning?: boolean) => void;
+  failPicture: (picture: FakePicture, isWarning?: boolean, problem?: string) => void;
   /** The picture goes out, after the Flow project was named. */
   make: (picture: FakePicture, file?: PictureFile) => void;
   /** The answer goes out, after the chat was named. */
@@ -165,9 +165,13 @@ export const startFakeExtension = async (
     extension.receive({ id, step: name, type: "pictureStep" });
   };
 
-  const failPicture = ({ order: { id } }: FakePicture, isWarning = false): void => {
-    const problem = isWarning ? "Unusual activity" : "No picture";
-    extension.receive({ id, isWarning, problem, type: "pictureFailed" });
+  const failPicture = (
+    { order: { id } }: FakePicture,
+    isWarning = false,
+    problem?: string,
+  ): void => {
+    const message = problem ?? (isWarning ? "Unusual activity" : "No picture");
+    extension.receive({ id, isWarning, problem: message, type: "pictureFailed" });
   };
 
   const make = ({ order }: FakePicture, file = fakePng(768, 1376, pictures.length)): void => {

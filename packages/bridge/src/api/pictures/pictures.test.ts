@@ -4,6 +4,8 @@ import { APIError, toFile } from "openai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_PROMPT_LENGTH } from "@packages/protocol/limits";
 import { fakePng, startFakeExtension, TOKEN, type FakeExtension } from "../fake-extension";
+import { testCall } from "../test-call";
+import { FACE_AWAY_LINE, FLOW_MINORS_MESSAGE } from "./minors";
 
 const model = "flow-image";
 const red = fakePng(100, 100, 1);
@@ -260,6 +262,185 @@ describe("a picture that fails", () => {
       "unsupported_parameter",
       "unsupported_parameter",
     ]);
+    expect(fake.pictures).toHaveLength(0);
+  });
+});
+
+describe("the minors rule for Flow", () => {
+  const minorsRefusal = "Flow doesn't support uploading or referencing photos of minors right now.";
+
+  const postJsonEdit = (body: unknown) =>
+    testCall(fake.door.port, "/v1/images/edits", { body, key: TOKEN, method: "POST" });
+
+  it("drops a minor reference in JSON (with or without image_url) and adds description and framing", async () => {
+    const place = fakePng(100, 100, 3);
+    const answer = await postJsonEdit({
+      images: [
+        { description: "Sam, small boy in blue jacket", kind: "person", minor: true },
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(red), kind: "person", minor: true },
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(place), kind: "place" },
+      ],
+      model,
+      prompt: "Sam (Image 1) and Kai (Image 2) at Image 3.",
+    });
+    expect(answer.status).toBe(200);
+    expect(fake.pictures).toHaveLength(1);
+    expect(fake.pictures[0]?.references).toEqual([place]);
+    expect(fake.pictures[0]?.order.request.prompt).toContain("Sam, small boy in blue jacket");
+    expect(fake.pictures[0]?.order.request.prompt).toContain("at Image 1.");
+    expect(fake.pictures[0]?.order.request.prompt).toContain(FACE_AWAY_LINE);
+  });
+
+  it("supports minor metadata in multipart forms, both with and without the minor file", async () => {
+    const place = fakePng(100, 100, 3);
+    const sendForm = async (files: (typeof red)[], references: unknown) => {
+      const form = new FormData();
+      form.append("model", model);
+      form.append("prompt", "At the park");
+      form.append("references", JSON.stringify(references));
+      for (const file of files) {
+        form.append("image", new Blob([file.bytes], { type: "image/png" }), "ref.png");
+      }
+      return fetch(`http://127.0.0.1:${fake.door.port}/v1/images/edits`, {
+        body: form,
+        headers: { authorization: `Bearer ${TOKEN}` },
+        method: "POST",
+      });
+    };
+
+    const withFile = await sendForm(
+      [red, place],
+      [{ description: "Boy in red", kind: "person", minor: true }, { kind: "place" }],
+    );
+    expect(withFile.status).toBe(200);
+    expect(fake.pictures[0]?.references).toEqual([place]);
+    expect(fake.pictures[0]?.order.request.prompt).toContain("Boy in red");
+
+    const withoutFile = await sendForm(
+      [place],
+      [{ description: "Girl in green", kind: "person", minor: true }, { kind: "place" }],
+    );
+    expect(withoutFile.status).toBe(200);
+    expect(fake.pictures[1]?.references).toEqual([place]);
+    expect(fake.pictures[1]?.order.request.prompt).toContain("Girl in green");
+
+    const badCount = await sendForm([red, blue], [{ kind: "place" }]);
+    expect(badCount.status).toBe(400);
+  });
+
+  it("retries once with person references turned into words and succeeds", async () => {
+    fake.pace = "preparing";
+    const place = fakePng(100, 100, 3);
+    const pending = postJsonEdit({
+      images: [
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { description: "Maya in red coat", image_url: dataUrl(red), kind: "person" },
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(place), kind: "place" },
+      ],
+      model,
+      prompt: "Maya (Image 1) at Image 2.",
+    });
+    await pictureCount(1);
+    const [first] = fake.pictures;
+    if (first) {
+      fake.failPicture(first, false, minorsRefusal);
+    }
+    await pictureCount(2);
+    const [, second] = fake.pictures;
+    expect(first?.references).toEqual([red, place]);
+    expect(second?.references).toEqual([place]);
+    expect(second?.order.request.prompt).toContain("No reference picture: Maya in red coat");
+    expect(second?.order.request.prompt).toContain(FACE_AWAY_LINE);
+    if (second) {
+      fake.make(second);
+    }
+    const answer = await pending;
+    expect(answer.status).toBe(200);
+  });
+
+  it("fails with flow_minors_refusal when the retry is also refused", async () => {
+    fake.pace = "preparing";
+    const place = fakePng(100, 100, 3);
+    const pending = postJsonEdit({
+      images: [
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(red), kind: "person" },
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(place), kind: "place" },
+      ],
+      model,
+      prompt: "A scene",
+    });
+    await pictureCount(1);
+    if (fake.pictures[0]) {
+      fake.failPicture(fake.pictures[0], false, minorsRefusal);
+    }
+    await pictureCount(2);
+    if (fake.pictures[1]) {
+      fake.failPicture(fake.pictures[1], false, minorsRefusal);
+    }
+    const answer = await pending;
+    expect(answer.status).toBe(422);
+    expect(answer.body).toEqual({
+      error: {
+        code: "flow_minors_refusal",
+        message: FLOW_MINORS_MESSAGE,
+        param: null,
+        type: "invalid_request_error",
+      },
+    });
+  });
+
+  it("skips the retry when it would be identical to the first try", async () => {
+    fake.pace = "preparing";
+    const pending = failureOf(generate("A child playing"));
+    await pictureCount(1);
+    if (fake.pictures[0]) {
+      fake.failPicture(fake.pictures[0], false, minorsRefusal);
+    }
+    const error = await pending;
+    expect([error.status, error.code, error.message]).toEqual([
+      422,
+      "flow_minors_refusal",
+      `422 ${FLOW_MINORS_MESSAGE}`,
+    ]);
+    expect(fake.pictures).toHaveLength(1);
+  });
+
+  it("does not retry for non-minors errors such as 'a minor defect'", async () => {
+    fake.pace = "preparing";
+    const pending = postJsonEdit({
+      images: [
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: dataUrl(red), kind: "person" },
+      ],
+      model,
+      prompt: "A scene",
+    });
+    await pictureCount(1);
+    if (fake.pictures[0]) {
+      fake.failPicture(fake.pictures[0], false, "The image has a minor defect.");
+    }
+    const answer = await pending;
+    expect(answer.status).toBe(422);
+    expect(answer.body).toMatchObject({ error: { code: "page_failed" } });
+    expect(fake.pictures).toHaveLength(1);
+  });
+
+  it("still refuses external URLs on minor entries", async () => {
+    const answer = await postJsonEdit({
+      images: [
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- a field name of OpenAI
+        { image_url: "https://example.com/child.png", minor: true },
+      ],
+      model,
+      prompt: "A scene",
+    });
+    expect(answer.status).toBe(400);
+    expect(answer.body).toMatchObject({ error: { code: "unsupported_parameter" } });
     expect(fake.pictures).toHaveLength(0);
   });
 });

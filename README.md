@@ -54,6 +54,10 @@ are `gemini-web` and `flow-image`.
   and no repeats.
 - **Streaming** works for chat. The text comes in one piece at the end.
 - **Pictures:** `size` becomes the nearest of 9:16, 16:9 and 1:1, and the result is always `b64_json`.
+  References can carry optional `minor`, `kind` (`person`, `place`, `object`) and `description`
+  fields; references marked `minor: true` are never uploaded to Flow and are described in words
+  instead. On a Flow minors refusal, tabgate retries once with all person references turned into
+  words, or fails with `flow_minors_refusal`.
 - **Refused:** tools, `n` above 1, JSON schemas, pictures or files inside a chat message, masks and
   web addresses of input pictures. Settings that the pages do not have, such as `temperature`, are
   ignored.
