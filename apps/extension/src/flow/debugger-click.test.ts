@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clickInTab, holdDebugger, releaseDebugger } from "./debugger-click";
+import { clickInTab, holdDebugger, pressKeyInTab, releaseDebugger } from "./debugger-click";
 
 const TAB_ID = 7;
 
@@ -102,5 +102,52 @@ describe("clickInTab", () => {
     const outcome = expect(click).rejects.toThrow("Debugger attach timed out after 10 s.");
     await vi.advanceTimersByTimeAsync(10_000);
     await outcome;
+  });
+});
+
+describe("pressKeyInTab", () => {
+  it("dispatches keyDown with carriage return and keyUp for plain Enter, then detaches", async () => {
+    const { calls, debuggerApi } = fakeChrome();
+    await pressKeyInTab(TAB_ID, "Enter");
+    expect(calls).toEqual(["attach", "keyDown", "keyUp", "detach"]);
+    expect(debuggerApi.sendCommand).toHaveBeenCalledWith(
+      { tabId: TAB_ID },
+      "Input.dispatchKeyEvent",
+      {
+        code: "Enter",
+        key: "Enter",
+        modifiers: 0,
+        nativeVirtualKeyCode: 13,
+        text: "\r",
+        type: "keyDown",
+        unmodifiedText: "\r",
+        windowsVirtualKeyCode: 13,
+      },
+    );
+  });
+
+  it("dispatches rawKeyDown with modifiers and keyUp for Ctrl+Enter", async () => {
+    const { calls, debuggerApi } = fakeChrome();
+    await pressKeyInTab(TAB_ID, "Enter", 2);
+    expect(calls).toEqual(["attach", "rawKeyDown", "keyUp", "detach"]);
+    expect(debuggerApi.sendCommand).toHaveBeenCalledWith(
+      { tabId: TAB_ID },
+      "Input.dispatchKeyEvent",
+      {
+        code: "Enter",
+        key: "Enter",
+        modifiers: 2,
+        nativeVirtualKeyCode: 13,
+        type: "rawKeyDown",
+        windowsVirtualKeyCode: 13,
+      },
+    );
+  });
+
+  it("detaches when sending a key fails", async () => {
+    const { calls, debuggerApi } = fakeChrome();
+    debuggerApi.sendCommand.mockRejectedValueOnce(new Error("Key failed"));
+    await expect(pressKeyInTab(TAB_ID, "Enter")).rejects.toThrow("Key failed");
+    expect(calls).toContain("detach");
   });
 });

@@ -1,10 +1,10 @@
 import type { PictureStep } from "@packages/protocol/picture-options";
-import { isTrueSoon, pause, textOf, wait } from "../../page/dom";
+import { pause, textOf, wait } from "../../page/dom";
 import { readNoticeWarning } from "../../page/notice-warning";
 import { PageProblem } from "../../page/page-problem";
 import { findWarning } from "../../page/warnings";
 import { leavePictureView } from "./picture-view";
-import { pressGenerate, pressRetry, type PressResult } from "./press-button";
+import { pressGenerate, pressRetry } from "./press-button";
 import { SELECTORS, TEXTS } from "./selectors";
 import {
   findFailedTile,
@@ -19,22 +19,32 @@ const MAX_FAILURES = 3;
 const TOTAL_TIMEOUT_MS = 20 * 60 * 1000;
 /** After this time the user is asked to look, but the picture is still accepted. */
 const MAKING_TIMEOUT_MS = 3 * 60 * 1000;
-const CLICK_SEEN_MS = 1000;
-const PRESSES = 2;
 
-const isStartButton = (target: EventTarget | null): boolean => {
+const isStartButton = (target: EventTarget | null, knownButtons: ReadonlySet<Element>): boolean => {
   const button = target instanceof Element ? target.closest("button") : null;
   return (
     button !== null &&
-    (button.matches(SELECTORS.generate) ||
+    (knownButtons.has(button) ||
+      button.matches(SELECTORS.generate) ||
       TEXTS.retry.test(`${button.ariaLabel ?? ""} ${button.textContent}`))
   );
 };
 
-const isPromptSent = ({ isTrusted, key, shiftKey, target }: KeyboardEvent): boolean =>
+const isPromptSent = ({
+  altKey,
+  ctrlKey,
+  isTrusted,
+  key,
+  metaKey,
+  shiftKey,
+  target,
+}: KeyboardEvent): boolean =>
   isTrusted &&
   key === "Enter" &&
   !shiftKey &&
+  !ctrlKey &&
+  !altKey &&
+  !metaKey &&
   target instanceof Element &&
   target.closest(SELECTORS.promptBox) !== null;
 
@@ -79,12 +89,16 @@ const createPast = () => {
  * Calls back each time a picture is started, with the mouse or with the keyboard. The extension's
  * own debugger click counts as trusted too, so it is noticed the same way as the user's press.
  */
-const listenForStart = (onStart: () => void, signal: AbortSignal): void => {
+const listenForStart = (
+  onStart: () => void,
+  knownButtons: ReadonlySet<Element>,
+  signal: AbortSignal,
+): void => {
   const options = { capture: true, signal };
   document.addEventListener(
     "click",
     ({ isTrusted, target }) => {
-      if (isTrusted && isStartButton(target)) {
+      if (isTrusted && isStartButton(target, knownButtons)) {
         onStart();
       }
     },
@@ -99,38 +113,6 @@ const listenForStart = (onStart: () => void, signal: AbortSignal): void => {
     },
     options,
   );
-};
-
-interface Press {
-  /** How many clicks on the button the page saw so far. */
-  countStarts: () => number;
-  press: () => Promise<PressResult>;
-  /** Makes the button reachable again when the click before opened a picture. */
-  returnToProject: () => Promise<void>;
-  signal: AbortSignal;
-}
-
-/**
- * The debugger reports success also when its click missed, so only a click that the page saw counts.
- * After a miss the button is pressed once more, which cannot start a picture twice.
- */
-const pressUntilSeen = async ({
-  countStarts,
-  press,
-  returnToProject,
-  signal,
-}: Press): Promise<boolean> => {
-  const before = countStarts();
-  const isSeen = (): boolean => countStarts() > before;
-  for (let attempt = 0; attempt < PRESSES && !isSeen(); attempt += 1) {
-    await returnToProject();
-    // A plain script click may be ignored, so only a debugger click is waited for.
-    if ((await press()) !== "clicked") {
-      break;
-    }
-    await isTrueSoon(isSeen, CLICK_SEEN_MS, signal);
-  }
-  return isSeen();
 };
 
 interface Waiting {
@@ -220,6 +202,11 @@ export const waitForPicture = async ({
     }
   };
 
+  const knownButtons = new Set<Element>();
+  const onCandidate = (button: HTMLButtonElement): void => {
+    knownButtons.add(button);
+  };
+
   /** Presses Retry itself after a failure, and asks the user only when that did not work. */
   const retryIfNeeded = async (): Promise<void> => {
     if (!progress.needsRetry) {
@@ -233,22 +220,28 @@ export const waitForPicture = async ({
       return;
     }
     onStep("making");
-    const isPressed = await pressUntilSeen({
+    const outcome = await pressRetry({
+      beforeAttempt: returnToProject,
       countStarts,
-      press: pressRetry,
-      returnToProject,
+      onCandidate,
       signal,
     });
-    if (!isPressed && progress.makingSince === undefined) {
+    if (!outcome.ok && progress.makingSince === undefined) {
       askAgain();
     }
   };
 
-  listenForStart(start, AbortSignal.any([signal, listening.signal]));
+  listenForStart(start, knownButtons, AbortSignal.any([signal, listening.signal]));
   try {
     past.update();
-    const press = { countStarts, press: pressGenerate, returnToProject, signal };
-    if (!(await pressUntilSeen(press))) {
+    const outcome = await pressGenerate({
+      beforeAttempt: returnToProject,
+      countStarts,
+      onCandidate,
+      onStart: start,
+      signal,
+    });
+    if (!outcome.ok) {
       await returnToProject();
       onStep("waitingForPress");
     }

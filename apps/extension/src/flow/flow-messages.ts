@@ -22,8 +22,13 @@ export const debuggerRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("holdDebugger") }),
   z.object({ type: z.literal("releaseDebugger") }),
   z.object({ type: z.literal("clickAt"), x: z.number(), y: z.number() }),
+  z.object({
+    key: z.literal("Enter"),
+    modifiers: z.number().int().min(0).max(15).optional(),
+    type: z.literal("pressKey"),
+  }),
 ]);
 export type DebuggerRequest = z.infer<typeof debuggerRequestSchema>;
 
-export const clickResultSchema = z.object({ ok: z.boolean() });
+export const clickResultSchema = z.object({ error: z.string().optional(), ok: z.boolean() });
 export type ClickResult = z.infer<typeof clickResultSchema>;

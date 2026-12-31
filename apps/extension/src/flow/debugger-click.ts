@@ -55,6 +55,9 @@ const detach = async (target: Debuggee): Promise<void> => {
 const sendMouse = (target: Debuggee, params: Record<string, unknown>): Promise<unknown> =>
   withTimeout(chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", params), "click");
 
+const sendKey = (target: Debuggee, params: Record<string, unknown>): Promise<unknown> =>
+  withTimeout(chrome.debugger.sendCommand(target, "Input.dispatchKeyEvent", params), "key");
+
 export const holdDebugger = async (tabId: number): Promise<void> => {
   await activateTab(tabId);
   await attach({ tabId });
@@ -74,6 +77,29 @@ export const clickInTab = async (tabId: number, x: number, y: number): Promise<v
     const press = { button: "left", clickCount: 1, x, y };
     await sendMouse(target, { ...press, type: "mousePressed" });
     await sendMouse(target, { ...press, type: "mouseReleased" });
+  } finally {
+    await releaseDebugger(tabId);
+  }
+};
+
+/** Sends a trusted Enter key press (with optional CDP modifiers bitmask, e.g. 2 for Ctrl). */
+export const pressKeyInTab = async (tabId: number, key: "Enter", modifiers = 0): Promise<void> => {
+  await holdDebugger(tabId);
+  const target: Debuggee = { tabId };
+  try {
+    const base = {
+      code: key,
+      key,
+      modifiers,
+      nativeVirtualKeyCode: 13,
+      windowsVirtualKeyCode: 13,
+    };
+    const down =
+      modifiers === 0
+        ? { ...base, text: "\r", type: "keyDown", unmodifiedText: "\r" }
+        : { ...base, type: "rawKeyDown" };
+    await sendKey(target, down);
+    await sendKey(target, { ...base, type: "keyUp" });
   } finally {
     await releaseDebugger(tabId);
   }

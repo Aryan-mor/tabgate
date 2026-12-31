@@ -2,6 +2,7 @@ import type { PictureFile } from "@packages/protocol/files";
 import { findAll, findOne, isTrueSoon, pause } from "../../page/dom";
 import { PageProblem } from "../../page/page-problem";
 import { paste, withoutSpaces, writeText } from "../../page/write-text";
+import { activePromptBox, findGenerateCandidates } from "./find-button";
 import { missing, need } from "./flow-site";
 import { addFromProject, imageId } from "./project-assets";
 import { referenceName } from "./reference-name";
@@ -10,7 +11,8 @@ import { SELECTORS } from "./selectors";
 const CHANGE_TIMEOUT_MS = 5000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-const promptBox = (): HTMLElement => need(SELECTORS.promptBox, "the prompt box");
+const promptBox = (): HTMLElement =>
+  activePromptBox() ?? need(SELECTORS.promptBox, "the prompt box");
 
 const loadedReferences = (): number =>
   findAll(SELECTORS.reference).filter(
@@ -99,16 +101,10 @@ export const checkComposer = async (
   references: number,
   signal: AbortSignal,
 ): Promise<void> => {
-  const isReady = (): boolean => {
-    const button = findOne(SELECTORS.generate);
-    return (
-      button instanceof HTMLButtonElement &&
-      !button.disabled &&
-      button.ariaDisabled !== "true" &&
-      loadedReferences() === references &&
-      withoutSpaces(promptBox().textContent) === withoutSpaces(prompt)
-    );
-  };
+  const isReady = (): boolean =>
+    findGenerateCandidates().length > 0 &&
+    loadedReferences() === references &&
+    withoutSpaces(promptBox().textContent) === withoutSpaces(prompt);
   if (!(await isTrueSoon(isReady, CHANGE_TIMEOUT_MS, signal))) {
     throw new PageProblem("Flow changed the prompt or its pictures while they were added.");
   }

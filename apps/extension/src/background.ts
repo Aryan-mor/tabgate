@@ -1,7 +1,7 @@
 import "./zod-setup";
 import { APP_URL } from "@packages/protocol/address";
 import { connectDesks } from "./desk/connect-desks";
-import { clickInTab, holdDebugger, releaseDebugger } from "./flow/debugger-click";
+import { clickInTab, holdDebugger, pressKeyInTab, releaseDebugger } from "./flow/debugger-click";
 import {
   debuggerRequestSchema,
   type ClickResult,
@@ -42,14 +42,17 @@ const connect = (): void => {
 
 const doForPage = (tabId: number, request: DebuggerRequest): Promise<void> => {
   switch (request.type) {
+    case "clickAt": {
+      return clickInTab(tabId, request.x, request.y);
+    }
     case "holdDebugger": {
       return holdDebugger(tabId);
     }
+    case "pressKey": {
+      return pressKeyInTab(tabId, request.key, request.modifiers);
+    }
     case "releaseDebugger": {
       return releaseDebugger(tabId);
-    }
-    case "clickAt": {
-      return clickInTab(tabId, request.x, request.y);
     }
   }
 };
@@ -70,8 +73,9 @@ chrome.runtime.onMessage.addListener((rawMessage: unknown, sender, sendResponse)
       .then(() => {
         sendResponse({ ok: true } satisfies ClickResult);
       })
-      .catch(() => {
-        sendResponse({ ok: false } satisfies ClickResult);
+      .catch((error: unknown) => {
+        const text = error instanceof Error ? error.message : String(error);
+        sendResponse({ error: text, ok: false } satisfies ClickResult);
       });
     return true;
   }

@@ -13,6 +13,7 @@ export const SELECTORS = {
   assetPreview: "flow-add-menu-popover-content img",
   assetSearch: 'input[aria-label="Search assets"]',
   clearPrompt: 'button[aria-label="Clear prompt"]',
+  composerOverlay: '[role="dialog"], .cdk-overlay-pane',
   flowAgent: 'button[aria-label="Flow Agent"]',
   generate: 'button[aria-label="Start generation"]',
   notice: '[role="alert"], [role="status"], [role="alertdialog"], mat-snack-bar-container',
@@ -30,12 +31,16 @@ export const SELECTORS = {
 
 export const TEXTS = {
   allAssets: "All",
+  arrowIcon: /\barrow_forward\b|\bsend\b|\bnorth_east\b/i,
   backToProjects: /Back to projects$/,
   cost: /Generating will use (\d+) credits?/i,
   failed: /not been charged/i,
+  generateButton: /start generation|generate|create|submit|send/i,
   model: "Nano Banana 3",
   noAssets: "No assets found",
   newProject: /New project$/,
+  nonGenerateButton:
+    /clear|close|remove|delete|cancel|stop|add ingredients|attach|upload|settings|aspect ratio|flow agent|retry|dismiss|back|expand|collapse|microphone|mic|audio|mute/i,
   /** The home page tab with that button. An icon's name may come before the label. */
   projectsTab: /^(?:[a-z0-9_]+\s*)?Projects$/,
   retry: /retry/i,
