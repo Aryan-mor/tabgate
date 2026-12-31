@@ -1,7 +1,11 @@
-import { pairAnswerSchema, setupAnswerSchema } from "@packages/control-api/requests";
+import {
+  clearRecipesAnswerSchema,
+  pairAnswerSchema,
+  setupAnswerSchema,
+} from "@packages/control-api/requests";
 import type { ControlView } from "@packages/control-api/view";
 import { NOT_RUNNING } from "./control-client";
-import { NO_WARNING, UNLOCK_ON_PAGE } from "./describe";
+import { describeRecipes, NO_WARNING, UNLOCK_ON_PAGE } from "./describe";
 import { describeApps } from "./describe-view";
 import { requireTerminal, type Subcommand, type SubcommandContext } from "./subcommand";
 
@@ -95,6 +99,24 @@ const key: Subcommand = async (context, [action]) => {
   return 0;
 };
 
+const recipes: Subcommand = async (context, [action]) => {
+  if (action === "clear") {
+    const { cleared } = clearRecipesAnswerSchema.parse(
+      await context.client.send("DELETE", "/control/recipes"),
+    );
+    context.write(
+      cleared === 0 ? "No learned clicks to clear." : `Cleared ${cleared} learned clicks.`,
+    );
+    return 0;
+  }
+  if (action !== undefined) {
+    context.write("Type: tabgate recipes, or tabgate recipes clear.");
+    return 1;
+  }
+  context.write(describeRecipes((await view(context)).learnedRecipes));
+  return 0;
+};
+
 /** Who may use tabgate: connected programs, the extension, accounts, warnings and the key. */
 export const ACCESS_SUBCOMMANDS: Readonly<Record<string, Subcommand>> = {
   accounts,
@@ -103,6 +125,7 @@ export const ACCESS_SUBCOMMANDS: Readonly<Record<string, Subcommand>> = {
   deny: answer("deny"),
   key,
   pair,
+  recipes,
   unlock,
   unpair,
 };

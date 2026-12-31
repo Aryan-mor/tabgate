@@ -232,6 +232,64 @@ describe("work", () => {
       expect([worker.closed, appWorker.closed]).toEqual([1, 1]);
     });
   });
+
+  it("syncs learned recipes from app to extension and forwards recipe events back", async () => {
+    const receivedRecipes: unknown[] = [];
+    const receivedEvents: unknown[] = [];
+    app.close();
+    app = await openExtensionLink({
+      hostName: "tabgate",
+      onConnected: appWorker.connect,
+      onRecipeEvent: (event) => receivedEvents.push(event),
+      onStatus: ({ state }) => {
+        appStates.push(state);
+      },
+      port: 0,
+      store: appStore,
+    });
+    const store = createStore<string>();
+    const link = createAppLink({
+      onConnected: createWorker<JobOrder, JobReport>().connect,
+      onRecipes: (list) => receivedRecipes.push(list),
+      onState: () => undefined,
+      openSocket: () => openSocket(app.port, ORIGIN),
+      store,
+    });
+    await link.pair(app.startPairing().code);
+    await vi.waitFor(() => {
+      expect(app.status()).toEqual({ state: "connected" });
+    });
+
+    const recipe = {
+      consecutiveFailures: 0,
+      createdAt: 1000,
+      element: { ariaLabel: "Arrow", tag: "button" },
+      failures: 0,
+      goal: "flow_generate" as const,
+      id: "r1",
+      pageState: "overlay" as const,
+      score: 10,
+      site: "flow" as const,
+      successes: 1,
+      updatedAt: 1000,
+    };
+    app.sendRecipes([recipe]);
+    expect(
+      link.sendRecipeEvent({
+        recipe: {
+          element: { ariaLabel: "Arrow", tag: "button" },
+          goal: "flow_generate",
+          pageState: "overlay",
+          site: "flow",
+        },
+        type: "recipeRecord",
+      }),
+    ).toBe(true);
+    await vi.waitFor(() => {
+      expect(receivedRecipes).toEqual([[recipe]]);
+      expect(receivedEvents).toHaveLength(1);
+    });
+  });
 });
 
 describe("strangers", () => {

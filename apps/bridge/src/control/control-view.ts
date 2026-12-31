@@ -5,6 +5,7 @@ import type { AppBook } from "@packages/bridge/api/apps/app-book";
 import type { ConnectRequests } from "@packages/bridge/api/connect/connect-requests";
 import type { ExtensionLink } from "@packages/bridge/extension-link/extension-link";
 import { toProblem } from "@packages/bridge/problem";
+import type { RecipeBook } from "@packages/bridge/recipes/recipe-book";
 import { progressText } from "@packages/bridge/step-texts";
 import { SITES, type WarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { ControlView } from "@packages/control-api/view";
@@ -20,6 +21,7 @@ export interface Controlled {
   connectRequests: ConnectRequests;
   extension: ExtensionLink;
   extensionFolder: string | undefined;
+  recipes: RecipeBook;
   shutdown: () => void;
   updates: Updates;
   version: string;
@@ -43,6 +45,7 @@ export const toView = ({
   connectRequests,
   extension,
   extensionFolder,
+  recipes,
   updates,
   version,
   warnings,
@@ -55,6 +58,7 @@ export const toView = ({
     apiUrl: apiUrl(api.port() ?? API_PORT),
     apps: apps.list().map((app) => ({ ...app, permissions: [...app.permissions] })),
     chrome: { extensionFolder: extensionFolder ?? null, state: extension.status().state },
+    learnedRecipes: recipes.count(),
     request: request ? { ...request, permissions: [...request.permissions] } : null,
     update: updates.view(),
     version,

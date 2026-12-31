@@ -5,6 +5,7 @@ import { HANDSHAKE_TIMEOUT_MS } from "@packages/protocol/limits";
 import { extensionMessageSchema, type ExtensionMessage } from "@packages/protocol/messages";
 import type { OnConnected, Peer } from "@packages/protocol/peer";
 import { randomHex } from "@packages/protocol/proof";
+import type { LearnedRecipe, RecipeEvent } from "@packages/protocol/recipes";
 import { Refusal } from "@packages/protocol/refusal";
 import { toProblem } from "../problem";
 import { proveBothSides, type ExtensionChannel } from "./handshake";
@@ -19,6 +20,7 @@ interface ExtensionLinkOptions {
   /** The program that listens. It is named when the port is taken. */
   hostName: string;
   onConnected: OnConnected<JobReport, JobOrder>;
+  onRecipeEvent?: ((event: RecipeEvent) => void) | undefined;
   onStatus: (status: ExtensionStatus) => void;
   port: number;
   store: PairingStore;
@@ -28,14 +30,24 @@ export interface ExtensionLink {
   close: () => void;
   /** The port in use. It differs from the option when that is 0. */
   port: number;
+  sendRecipes: (recipes: readonly LearnedRecipe[]) => void;
   startPairing: () => PairingCode;
   status: () => ExtensionStatus;
   unpair: () => Promise<void>;
 }
 
-const passOn = (message: ExtensionMessage, peer: Peer<JobReport>): void => {
+const passOn = (
+  message: ExtensionMessage,
+  peer: Peer<JobReport>,
+  onRecipeEvent?: (event: RecipeEvent) => void,
+): void => {
   switch (message.type) {
     case "alive": {
+      return;
+    }
+    case "recipeOutcome":
+    case "recipeRecord": {
+      onRecipeEvent?.(message);
       return;
     }
     case "chatAnswerPart":
@@ -61,10 +73,11 @@ const passOn = (message: ExtensionMessage, peer: Peer<JobReport>): void => {
 const readUntilClosed = async (
   channel: ExtensionChannel,
   peer: Peer<JobReport>,
+  onRecipeEvent?: (event: RecipeEvent) => void,
 ): Promise<never> => {
   try {
     for (;;) {
-      passOn(await channel.receive(), peer);
+      passOn(await channel.receive(), peer, onRecipeEvent);
     }
   } finally {
     peer.closed();
@@ -75,6 +88,7 @@ const readUntilClosed = async (
 export const openExtensionLink = async ({
   hostName,
   onConnected,
+  onRecipeEvent,
   onStatus,
   port,
   store,
@@ -155,7 +169,7 @@ export const openExtensionLink = async ({
       clearTimeout(deadline);
       channel.send({ type: "ready" });
       setActive(channel);
-      await readUntilClosed(channel, onConnected(channel.send));
+      await readUntilClosed(channel, onConnected(channel.send), onRecipeEvent);
     } catch (error) {
       if (error instanceof Refusal) {
         channel.send({ reason: error.reason, type: "refused" });
@@ -180,6 +194,9 @@ export const openExtensionLink = async ({
   return {
     close: () => listener?.close(),
     port: listener?.port ?? port,
+    sendRecipes: (recipes) => {
+      active?.send({ recipes: [...recipes], type: "recipesSync" });
+    },
     startPairing: codes.issue,
     status,
     unpair: async () => {

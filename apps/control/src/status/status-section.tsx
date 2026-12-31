@@ -11,6 +11,7 @@ export const StatusSection = ({ control: { api, run, view } }: { control: Contro
       {view.activity.running ?? "No request is running."}
       {view.activity.waiting > 0 ? ` (${view.activity.waiting} waiting)` : null}
     </p>
+    <p>Learned clicks: {view.learnedRecipes}</p>
     <Button
       disabled={view.activity.running === null}
       onClick={() => {
@@ -19,5 +20,14 @@ export const StatusSection = ({ control: { api, run, view } }: { control: Contro
     >
       Stop the request
     </Button>
+    {view.learnedRecipes > 0 ? (
+      <Button
+        onClick={() => {
+          run(api.clearRecipes);
+        }}
+      >
+        Clear learned clicks
+      </Button>
+    ) : null}
   </Section>
 );

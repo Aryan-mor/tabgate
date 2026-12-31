@@ -97,6 +97,7 @@ control page.
 | `tabgate allow <code>`        | Allows a program that asks to connect. Needs a terminal |
 | `tabgate deny <code>`         | Refuses it                                              |
 | `tabgate accounts [emails]`   | Google accounts to use. `accounts all` allows every one |
+| `tabgate recipes [clear]`     | Shows how many learned clicks are saved, or clears them |
 | `tabgate unlock flow\|gemini` | Opens the control page at a warning. It lifts nothing   |
 | `tabgate key`                 | Shows the address and the key. Needs a terminal         |
 | `tabgate key new`             | Makes a new key                                         |
@@ -107,7 +108,7 @@ control page.
 
 In a running `tabgate serve` you can also type `status`, `pair`, `unpair`, `setup` (shows the key),
 `new key`, `stop` (stops the current request), `open`, `allow CODE`, `deny CODE`,
-`unlock flow|gemini`, `accounts [emails]`, `help` and `quit`.
+`unlock flow|gemini`, `accounts [emails]`, `recipes [clear]`, `help` and `quit`.
 
 ## Update
 

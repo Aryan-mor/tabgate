@@ -8,6 +8,7 @@ import {
 } from "@packages/protocol/messages";
 import type { OnConnected, Peer } from "@packages/protocol/peer";
 import { createProof, isProofValid, randomHex } from "@packages/protocol/proof";
+import type { LearnedRecipe, RecipeEvent } from "@packages/protocol/recipes";
 import { Refusal } from "@packages/protocol/refusal";
 import type { LinkState, PairProblem } from "./link-state";
 
@@ -21,6 +22,7 @@ interface SecretStore {
 
 interface AppLinkOptions {
   onConnected: OnConnected<JobOrder, JobReport>;
+  onRecipes?: (recipes: LearnedRecipe[]) => void;
   onState: (state: LinkState) => void;
   /** Resolves with an open socket. Rejects when the app is not running. */
   openSocket: () => Promise<ChannelSocket>;
@@ -32,6 +34,8 @@ interface AppLink {
   connect: () => Promise<void>;
   /** Undefined when the pairing worked. */
   pair: (code: string) => Promise<PairProblem | undefined>;
+  /** Sends a learned-click update to the app when connected. */
+  sendRecipeEvent: (event: RecipeEvent) => boolean;
 }
 
 /** The next message, which must be of the given type. */
@@ -65,7 +69,11 @@ const proveBothSides = async (channel: AppChannel, secret: string): Promise<void
 };
 
 /** Hands over the app's orders until the app removes the pairing. Rejects when the app closes. */
-const workUntilUnpaired = async (channel: AppChannel, peer: Peer<JobOrder>): Promise<void> => {
+const workUntilUnpaired = async (
+  channel: AppChannel,
+  peer: Peer<JobOrder>,
+  onRecipes?: (recipes: LearnedRecipe[]) => void,
+): Promise<void> => {
   for (;;) {
     const message = await channel.receive();
     switch (message.type) {
@@ -75,6 +83,10 @@ const workUntilUnpaired = async (channel: AppChannel, peer: Peer<JobOrder>): Pro
       case "pictureStart":
       case "pictureStop": {
         peer.receive(message);
+        break;
+      }
+      case "recipesSync": {
+        onRecipes?.(message.recipes);
         break;
       }
       case "unpaired": {
@@ -96,6 +108,7 @@ const toPairProblem = (error: unknown): PairProblem =>
 /** Keeps one connection to the app and makes sure it really is the paired app. */
 export const createAppLink = ({
   onConnected,
+  onRecipes,
   onState,
   openSocket,
   store,
@@ -116,7 +129,7 @@ export const createAppLink = ({
     const peer = onConnected(channel.send);
     let state: LinkState = "offline";
     try {
-      await workUntilUnpaired(channel, peer);
+      await workUntilUnpaired(channel, peer, onRecipes);
       await store.remove();
       state = "unpaired";
     } catch {
@@ -179,5 +192,15 @@ export const createAppLink = ({
     }
   };
 
-  return { connect: () => inTurn(connect), pair: (code) => inTurn(() => pair(code)) };
+  return {
+    connect: () => inTurn(connect),
+    pair: (code) => inTurn(() => pair(code)),
+    sendRecipeEvent: (event) => {
+      if (!active) {
+        return false;
+      }
+      active.send(event);
+      return true;
+    },
+  };
 };

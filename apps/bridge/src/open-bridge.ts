@@ -19,10 +19,16 @@ import {
 } from "@packages/bridge/extension-link/extension-link";
 import type { PairingStore } from "@packages/bridge/extension-link/pairing";
 import { portProblem } from "@packages/bridge/port-problem";
+import {
+  createRecipeBook,
+  createRecipeFile,
+  type RecipeBook,
+} from "@packages/bridge/recipes/recipe-book";
 import type { TokenStore } from "@packages/bridge/token";
 import { createWarningFile } from "@packages/bridge/warnings/warning-file";
 import { createWarningLock, type WarningLock } from "@packages/bridge/warnings/warning-lock";
 import { randomHex } from "@packages/protocol/proof";
+import type { RecipeEvent } from "@packages/protocol/recipes";
 import manifest from "../package.json" with { type: "json" };
 import type { Autostart } from "./autostart/autostart";
 import type { Report } from "./console/report";
@@ -67,6 +73,7 @@ export interface Bridge {
   connectRequests: ConnectRequests;
   control: ControlServer;
   extension: ExtensionLink;
+  recipes: RecipeBook;
   warnings: WarningLock;
 }
 
@@ -81,12 +88,18 @@ const extensionProblem = (problem: string, port: number): string => {
 const openExtension = async (
   { extensionPort, pairingStore, report }: BridgeOptions,
   onConnected: ChromeJobs["onConnected"],
+  onRecipeEvent: (event: RecipeEvent) => void,
+  onReady: () => void,
 ): Promise<ExtensionLink> => {
   const extension = await openExtensionLink({
     hostName: HOST_NAME,
     onConnected,
+    onRecipeEvent,
     onStatus: (next) => {
       report?.extension(next);
+      if (next.state === "connected") {
+        onReady();
+      }
     },
     port: extensionPort,
     store: pairingStore,
@@ -109,7 +122,10 @@ const turnOn = async (api: ApiLink): Promise<void> => {
 /** Opens the control page server, and only then tells the commands its token. */
 const openControl = async (
   options: BridgeOptions,
-  parts: Pick<Bridge, "accounts" | "api" | "apps" | "connectRequests" | "extension" | "warnings">,
+  parts: Pick<
+    Bridge,
+    "accounts" | "api" | "apps" | "connectRequests" | "extension" | "recipes" | "warnings"
+  >,
 ): Promise<ControlServer> => {
   const { autostart, controlPort, controlStore, extensionFolder, shutdown, updates } = options;
   const cliToken = randomHex();
@@ -151,6 +167,17 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
   const warnings: WarningLock = createWarningLock(warningFile, () => {
     report?.warnings(warnings);
   });
+  let syncRecipes = (): void => undefined;
+  const recipes = createRecipeBook(createRecipeFile(file("learned-recipes.json")), () => {
+    syncRecipes();
+  });
+  const handleRecipeEvent = (event: RecipeEvent): void => {
+    if (event.type === "recipeRecord") {
+      recipes.record(event.recipe);
+    } else {
+      recipes.recordOutcome(event.id, event.ok);
+    }
+  };
   const chrome = createChromeJobs(
     accounts.read,
     warnings,
@@ -158,7 +185,12 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
   );
 
   // Before the API, so that a second tabgate stops here and makes no key.
-  const extension = await openExtension(options, chrome.onConnected);
+  const extension = await openExtension(options, chrome.onConnected, handleRecipeEvent, () => {
+    extension.sendRecipes(recipes.list());
+  });
+  syncRecipes = () => {
+    extension.sendRecipes(recipes.list());
+  };
 
   // Set once the API and the control page are open. No request can arrive before that.
   let showActivity = (): void => undefined;
@@ -196,7 +228,7 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
     showActivity = () => {
       report?.activity(opened.activity());
     };
-    const parts = { accounts, api: opened, apps, connectRequests, extension, warnings };
+    const parts = { accounts, api: opened, apps, connectRequests, extension, recipes, warnings };
     const control = await openControl(options, parts);
     showConnectPage = () => {
       // Without a browser the person still has the commands.

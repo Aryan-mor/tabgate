@@ -1,5 +1,5 @@
 import type { ControlView } from "@packages/control-api/view";
-import { describeRequest } from "./describe";
+import { describeRecipes, describeRequest } from "./describe";
 
 const CHROME = {
   connected: "connected",
@@ -19,6 +19,7 @@ export const describeView = ({
   apiUrl,
   apps,
   chrome,
+  learnedRecipes,
   request,
   update,
   version,
@@ -28,6 +29,7 @@ export const describeView = ({
   `Chrome extension: ${CHROME[chrome.state]}`,
   `${activity.running ?? "No request is running."} (${activity.waiting} waiting)`,
   `Connected programs: ${apps.length}`,
+  describeRecipes(learnedRecipes),
   accountsProblem ??
     (accounts.length > 0
       ? `Accounts: ${accounts.join(", ")}`

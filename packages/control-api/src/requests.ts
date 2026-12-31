@@ -19,5 +19,6 @@ export const autostartRequestSchema = z.object({ isOn: z.boolean() });
 export const updateSettingsSchema = z.object({ checkAutomatically: z.boolean() });
 
 export const pairAnswerSchema = z.object({ code: z.string(), expiresAt: z.number() });
+export const clearRecipesAnswerSchema = z.object({ cleared: z.number().int().min(0) });
 export const setupAnswerSchema = z.object({ text: z.string() });
 export const errorAnswerSchema = z.object({ error: z.object({ message: z.string() }) });

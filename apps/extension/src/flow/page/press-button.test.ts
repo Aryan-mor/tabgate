@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LearnedRecipe } from "@packages/protocol/recipes";
 import type { DebuggerRequest } from "../flow-messages";
 import { pressGenerate, pressRetry } from "./press-button";
 import { SELECTORS } from "./selectors";
@@ -317,5 +318,158 @@ describe("pressGenerate and pressRetry", () => {
     expect(outcome.ok).toBe(false);
     expect(requests.some((req) => req.type === "pressKey" && req.modifiers === 2)).toBe(false);
     expect(retry.clicks).toBe(1);
+  });
+
+  it("skips learned recipes when the fixed selector already succeeded", async () => {
+    let starts = 0;
+    setupEnv({
+      onMessage: (req) => {
+        if (req.type === "clickAt") {
+          starts += 1;
+        }
+        return { ok: true };
+      },
+    });
+    const getRecipes = vi.fn(() => Promise.resolve([] as LearnedRecipe[]));
+
+    const outcome = await runWithTimers(
+      pressGenerate({
+        countStarts: () => starts,
+        getRecipes,
+        signal: new AbortController().signal,
+      }),
+    );
+
+    expect(outcome).toEqual({ ok: true, strategy: "debugger-click" });
+    expect(getRecipes).not.toHaveBeenCalled();
+  });
+
+  it("tries the best learned recipe via debugger click when fixed selectors fail and reports success", async () => {
+    let starts = 0;
+    const learnedButton = new FakeButton();
+    learnedButton.ariaLabel = "Custom Arrow";
+    learnedButton.textContent = "go";
+    Object.assign(learnedButton, {
+      attributes: [{ name: "aria-label", value: "Custom Arrow" }],
+      getAttribute: (name: string) => (name === "aria-label" ? "Custom Arrow" : null),
+    });
+
+    const requests: DebuggerRequest[] = [];
+    vi.stubGlobal("HTMLButtonElement", FakeButton);
+    vi.stubGlobal("window", { innerHeight: 1080, innerWidth: 1920 });
+    vi.stubGlobal("document", {
+      activeElement: null,
+      body: {},
+      documentElement: {},
+      elementFromPoint: () => learnedButton,
+      querySelectorAll: (selector: string) => {
+        if (selector === SELECTORS.generate || selector === SELECTORS.promptBox) {
+          return [];
+        }
+        return selector.includes("button") ? [learnedButton] : [];
+      },
+    });
+    vi.stubGlobal("chrome", {
+      runtime: {
+        sendMessage: vi.fn((raw: DebuggerRequest) => {
+          requests.push(raw);
+          if (raw.type === "clickAt") {
+            starts += 1;
+          }
+          return Promise.resolve({ ok: true });
+        }),
+      },
+    });
+
+    const recipe: LearnedRecipe = {
+      consecutiveFailures: 0,
+      createdAt: 1000,
+      element: { ariaLabel: "Custom Arrow", tag: "button", text: "go" },
+      failures: 0,
+      goal: "flow_generate",
+      id: "rec-1",
+      pageState: "default",
+      score: 10,
+      site: "flow",
+      successes: 1,
+      updatedAt: 1000,
+    };
+    const onRecipeOutcome = vi.fn(() => Promise.resolve(true));
+
+    const outcome = await runWithTimers(
+      pressGenerate({
+        countStarts: () => starts,
+        getRecipes: () => Promise.resolve([recipe]),
+        onRecipeOutcome,
+        signal: new AbortController().signal,
+      }),
+    );
+
+    expect(outcome).toEqual({ ok: true, recipeId: "rec-1", strategy: "learned-recipe" });
+    expect(requests.filter((req) => req.type === "clickAt")).toHaveLength(1);
+    expect(onRecipeOutcome).toHaveBeenCalledWith("rec-1", true);
+  });
+
+  it("reports failure when a learned recipe click is not seen and never double-clicks after clickAt", async () => {
+    const learnedButton = new FakeButton();
+    learnedButton.ariaLabel = "Stale Arrow";
+    Object.assign(learnedButton, {
+      attributes: [{ name: "aria-label", value: "Stale Arrow" }],
+      getAttribute: (name: string) => (name === "aria-label" ? "Stale Arrow" : null),
+    });
+
+    const requests: DebuggerRequest[] = [];
+    vi.stubGlobal("HTMLButtonElement", FakeButton);
+    vi.stubGlobal("window", { innerHeight: 1080, innerWidth: 1920 });
+    vi.stubGlobal("document", {
+      activeElement: null,
+      body: {},
+      documentElement: {},
+      elementFromPoint: () => learnedButton,
+      querySelectorAll: (selector: string) => {
+        if (selector === SELECTORS.generate || selector === SELECTORS.promptBox) {
+          return [];
+        }
+        return selector.includes("button") ? [learnedButton] : [];
+      },
+    });
+    vi.stubGlobal("chrome", {
+      runtime: {
+        sendMessage: vi.fn((raw: DebuggerRequest) => {
+          requests.push(raw);
+          return Promise.resolve(
+            raw.type === "clickAt" ? { error: "disconnected", ok: false } : { ok: true },
+          );
+        }),
+      },
+    });
+
+    const recipe: LearnedRecipe = {
+      consecutiveFailures: 0,
+      createdAt: 1000,
+      element: { ariaLabel: "Stale Arrow", tag: "button" },
+      failures: 0,
+      goal: "flow_generate",
+      id: "stale-1",
+      pageState: "default",
+      score: 10,
+      site: "flow",
+      successes: 1,
+      updatedAt: 1000,
+    };
+    const onRecipeOutcome = vi.fn(() => Promise.resolve(true));
+
+    const outcome = await runWithTimers(
+      pressGenerate({
+        countStarts: () => 0,
+        getRecipes: () => Promise.resolve([recipe]),
+        onRecipeOutcome,
+        signal: new AbortController().signal,
+      }),
+    );
+
+    expect(outcome.ok).toBe(false);
+    expect(requests.filter((req) => req.type === "clickAt")).toHaveLength(1);
+    expect(onRecipeOutcome).toHaveBeenCalledWith("stale-1", false);
   });
 });

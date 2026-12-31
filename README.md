@@ -64,6 +64,12 @@ are `gemini-web` and `flow-image`.
 - **Warnings:** when Google warns about limits or unusual activity, all work on that site stops until
   you look at the site and click **Unlock** on tabgate's control page. No key, program or command can
   do that.
+- **Learned clicks:** when fixed selectors miss Flow Generate, Flow Retry, or Gemini Send, tabgate
+  tries a previously learned element description (matched by role, label, short text, tag, stable
+  data attributes, landmarks, and position relative to the prompt box). If that fails, it asks you to
+  press the control and remembers the clicked element only when the expected action follows. No
+  page or prompt text is stored, and a recipe is dropped after 3 consecutive failures. Check the count
+  with `tabgate status` or `tabgate recipes`, and clear them with `tabgate recipes clear`.
 
 It listens only on your computer and refuses requests of websites.
 

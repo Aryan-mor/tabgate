@@ -48,6 +48,7 @@ export const viewSchema = z.object({
     extensionFolder: z.string().nullable(),
     state: z.enum(["connected", "offline", "unavailable", "unpaired"]),
   }),
+  learnedRecipes: z.number().int().min(0),
   request: connectRequestSchema.nullable(),
   update: updateSchema,
   version: z.string(),

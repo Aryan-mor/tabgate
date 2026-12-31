@@ -38,6 +38,7 @@
     "./keyed-door": "./src/keyed-door.ts",
     "./port-problem": "./src/port-problem.ts",
     "./problem": "./src/problem.ts",
+    "./recipes/recipe-book": "./src/recipes/recipe-book.ts",
     "./step-texts": "./src/step-texts.ts",
     "./token": "./src/token.ts",
     "./warnings/warning-file": "./src/warnings/warning-file.ts",

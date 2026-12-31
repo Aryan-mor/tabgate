@@ -15,6 +15,7 @@ type Method = "DELETE" | "GET" | "POST" | "PUT";
 export interface ControlApi {
   allow: (code: string) => Promise<void>;
   checkForUpdates: () => Promise<void>;
+  clearRecipes: () => Promise<void>;
   deny: (code: string) => Promise<void>;
   dismissExtensionNotice: () => Promise<void>;
   install: () => Promise<void>;
@@ -58,6 +59,7 @@ export const createControlApi = (token: string, fetcher: typeof fetch = fetch): 
   return {
     allow: (code) => run("POST", "/control/connect/allow", { code }),
     checkForUpdates: () => run("POST", "/control/update/check"),
+    clearRecipes: () => run("DELETE", "/control/recipes"),
     deny: (code) => run("POST", "/control/connect/deny", { code }),
     dismissExtensionNotice: () => run("POST", "/control/update/dismiss-extension-notice"),
     install: () => run("POST", "/control/update/install"),

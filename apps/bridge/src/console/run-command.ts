@@ -4,6 +4,7 @@ import type { Bridge } from "../open-bridge";
 import {
   describeActivity,
   describeExtension,
+  describeRecipes,
   describeWarnings,
   NO_WARNING,
   UNLOCK_ON_PAGE,
@@ -18,6 +19,7 @@ export const HELP = `Commands:
   stop                 stop the request that runs now
   open                 open the control page
   allow|deny CODE      answer a program that asks to connect
+  recipes [clear]      show or clear learned clicks
   unlock flow|gemini   show a warning on the control page, where you can lift it
   accounts [emails]    show or set the Google accounts to use; "accounts all" allows every one
   quit                 close tabgate`;
@@ -92,12 +94,25 @@ const COMMANDS: Record<string, (command: Command) => Promise<void> | void> = {
     const { code } = bridge.extension.startPairing();
     write(`Pairing code: ${code}. Enter it in the popup of the extension within 5 minutes.`);
   },
+  recipes: ({ bridge, rest: [action], write }) => {
+    if (action === "clear") {
+      const cleared = bridge.recipes.clear();
+      write(cleared === 0 ? "No learned clicks to clear." : `Cleared ${cleared} learned clicks.`);
+      return;
+    }
+    if (action !== undefined) {
+      write("Type: recipes, or recipes clear.");
+      return;
+    }
+    write(describeRecipes(bridge.recipes.count()));
+  },
   setup: ({ bridge, write }) => {
     write(bridge.api.setup() ?? "The API is not on.");
   },
   status: ({ bridge, write }) => {
     write(describeExtension(bridge.extension.status()));
     write(describeActivity(bridge.api.activity()));
+    write(describeRecipes(bridge.recipes.count()));
     for (const line of describeWarnings(bridge.warnings)) {
       write(line);
     }

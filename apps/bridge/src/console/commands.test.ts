@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountsFile } from "@packages/bridge/accounts-file";
 import { createAppBook } from "@packages/bridge/api/apps/app-book";
 import { createConnectRequests } from "@packages/bridge/api/connect/connect-requests";
+import { createRecipeBook } from "@packages/bridge/recipes/recipe-book";
 import { createWarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { Bridge } from "../open-bridge";
 import { readCommands } from "./read-commands";
@@ -46,10 +47,12 @@ beforeEach(() => {
     extension: {
       close: vi.fn(),
       port: 0,
+      sendRecipes: vi.fn(),
       startPairing: () => ({ code: "123456", expiresAt: 0 }),
       status: () => ({ state: "offline" }),
       unpair: vi.fn(() => Promise.resolve()),
     },
+    recipes: createRecipeBook(),
     warnings: createWarningLock(),
   };
 });
@@ -62,6 +65,26 @@ describe("commands", () => {
     expect(written.join("\n")).toContain("123456");
     expect(written).toContain("Base URL: here");
     expect(written).toContain("Chrome extension: paired, waiting for Chrome");
+    expect(written).toContain("Learned clicks: 0");
+  });
+
+  it("shows and clears learned clicks", async () => {
+    bridge.recipes.record({
+      element: { ariaLabel: "Arrow", tag: "button" },
+      goal: "flow_generate",
+      pageState: "overlay",
+      site: "flow",
+    });
+    await run("recipes");
+    await run("recipes clear");
+    await run("recipes clear");
+    await run("recipes bad");
+    expect(written).toEqual([
+      "Learned clicks: 1",
+      "Cleared 1 learned clicks.",
+      "No learned clicks to clear.",
+      "Type: recipes, or recipes clear.",
+    ]);
   });
 
   it("renews the key only for the two words", async () => {

@@ -50,6 +50,7 @@ You type them into the running tabgate. Without a terminal it serves programs bu
 | `stop`                 | Stops the request that runs now                                           |
 | `unlock flow`/`gemini` | Opens the control page at a warning. Only a click there lifts it          |
 | `accounts <emails>`    | The Google accounts to use, in order. `accounts all` allows every account |
+| `recipes [clear]`      | Shows how many learned clicks are saved, or clears them                   |
 | `quit`                 | Closes tabgate. The key and the pairing stay                              |
 
 ## Good to know

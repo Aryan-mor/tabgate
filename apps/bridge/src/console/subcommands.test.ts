@@ -54,9 +54,34 @@ afterEach(async () => {
 describe("subcommands", () => {
   it("shows the state of the running program", async () => {
     expect(await run("status --json")).toBe(0);
-    expect(JSON.parse(written[0] ?? "")).toMatchObject({ state: "running", apps: [] });
+    expect(JSON.parse(written[0] ?? "")).toMatchObject({
+      apps: [],
+      learnedRecipes: 0,
+      state: "running",
+    });
     expect(await run("status")).toBe(0);
     expect(written[1]).toContain("is running at http://127.0.0.1:");
+    expect(written[1]).toContain("Learned clicks: 0");
+  });
+
+  it("shows and clears learned clicks", async () => {
+    bridge.recipes.record({
+      element: { ariaLabel: "Send", tag: "button" },
+      goal: "flow_generate",
+      pageState: "overlay",
+      site: "flow",
+    });
+    expect(await run("recipes")).toBe(0);
+    expect(await run("recipes clear")).toBe(0);
+    expect(await run("recipes clear")).toBe(0);
+    expect(await run("recipes bad")).toBe(1);
+    expect(bridge.recipes.count()).toBe(0);
+    expect(written).toEqual([
+      "Learned clicks: 1",
+      "Cleared 1 learned clicks.",
+      "No learned clicks to clear.",
+      "Type: tabgate recipes, or tabgate recipes clear.",
+    ]);
   });
 
   it("answers requests, lists programs and removes them", async () => {

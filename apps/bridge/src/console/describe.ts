@@ -34,5 +34,8 @@ export const UNLOCK_ON_PAGE =
 
 export const NO_WARNING = "There is no warning of this site.";
 
+export const describeRecipes = (count: number): string =>
+  count === 0 ? "Learned clicks: 0" : `Learned clicks: ${count}`;
+
 export const describeRequest = ({ code, name }: { code: string; name: string }): string =>
   `A program that calls itself "${name}" wants to connect. Code ${code}. Answer on the control page, or with "allow ${code}" or "deny ${code}".`;

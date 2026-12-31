@@ -2,6 +2,11 @@ import { z } from "zod";
 import { chatOrderSchema, chatReportSchema } from "./chat";
 import { PAIRING_CODE_LENGTH } from "./limits";
 import { pictureOrderSchema, pictureReportSchema } from "./pictures";
+import {
+  recipeOutcomeMessageSchema,
+  recipeRecordMessageSchema,
+  recipesSyncMessageSchema,
+} from "./recipes";
 
 /** 32 random bytes, or a SHA-256 signature, as hex. */
 const HEX_32_BYTES = /^[0-9a-f]{64}$/;
@@ -19,6 +24,8 @@ export const extensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alive") }),
   chatReportSchema,
   pictureReportSchema,
+  recipeRecordMessageSchema,
+  recipeOutcomeMessageSchema,
 ]);
 export type ExtensionMessage = z.infer<typeof extensionMessageSchema>;
 
@@ -30,5 +37,6 @@ export const appMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("unpaired") }),
   chatOrderSchema,
   pictureOrderSchema,
+  recipesSyncMessageSchema,
 ]);
 export type AppMessage = z.infer<typeof appMessageSchema>;

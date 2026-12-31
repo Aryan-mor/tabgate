@@ -1,17 +1,21 @@
+import type {
+  LearnedRecipe,
+  RecipeGoal,
+  RecipePageState,
+  RecipeSite,
+} from "@packages/protocol/recipes";
+import {
+  clickElementWithDebugger,
+  focusAndPressEnter,
+  type AttemptOutcome,
+} from "../../page/debugger-client";
 import { isTrueSoon, wait } from "../../page/dom";
 import { withoutSpaces } from "../../page/write-text";
-import { clickResultSchema, type DebuggerRequest } from "../flow-messages";
-import {
-  activePromptBox,
-  describeButton,
-  findGenerateCandidates,
-  findRetryCandidates,
-  hitPoint,
-} from "./find-button";
+import { findRecipeMatches } from "../../recipes/match-recipe";
+import { askRecipes, sendRecipeOutcome } from "../../recipes/recipe-messages";
+import { activePromptBox, findGenerateCandidates, findRetryCandidates } from "./find-button";
+import { SELECTORS } from "./selectors";
 
-const SCROLL_SETTLE_MS = 100;
-/** For Chrome's bar about the debugger to take its place. */
-const BAR_SETTLE_MS = 700;
 const CLICK_SEEN_MS = 1000;
 const MISSING_WAIT_MS = 300;
 const CTRL_MODIFIER = 2;
@@ -21,78 +25,25 @@ export type PressStrategy =
   | "debugger-click"
   | "debugger-click-nearest"
   | "debugger-ctrl-enter"
+  | "learned-recipe"
   | "script-click";
 
-interface AskResult {
-  error?: string;
-  ok: boolean;
+export interface RecipeHooks {
+  getRecipes?: (
+    site: RecipeSite,
+    pageState: RecipePageState,
+    goal: RecipeGoal,
+  ) => Promise<LearnedRecipe[]>;
+  onRecipeOutcome?: (id: string, ok: boolean) => Promise<boolean>;
 }
 
-const ask = async (request: DebuggerRequest): Promise<AskResult> => {
-  try {
-    const answer: unknown = await chrome.runtime.sendMessage(request);
-    const parsed = clickResultSchema.safeParse(answer);
-    if (!parsed.success) {
-      return { error: "Invalid response from background worker.", ok: false };
-    }
-    return parsed.data;
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error), ok: false };
-  }
-};
-
-const scrollIntoView = (element: HTMLElement, block: ScrollLogicalPosition): void => {
-  element.scrollIntoView({ behavior: "instant", block, inline: block });
-};
-
-/** Measures only once the debugger's bar is there, or the click would land beside the button. */
-const clickButtonForReal = async (
-  button: HTMLElement,
-  block: ScrollLogicalPosition,
-): Promise<AttemptOutcome> => {
-  const held = await ask({ type: "holdDebugger" });
-  if (!held.ok) {
-    return { ok: false, reason: held.error ?? "holdDebugger failed" };
-  }
-  await wait(BAR_SETTLE_MS);
-  scrollIntoView(button, block);
-  await wait(SCROLL_SETTLE_MS);
-  const point = hitPoint(button);
-  if (!point) {
-    await ask({ type: "releaseDebugger" });
-    return { ok: false, reason: `no unobstructed point (${describeButton(button)})` };
-  }
-  const clicked = await ask({ type: "clickAt", ...point });
-  return clicked.ok ? { ok: true } : { ok: false, reason: clicked.error ?? "clickAt failed" };
-};
-
-const focusAndPressEnter = async (
-  element: HTMLElement,
-  modifiers: number,
-): Promise<AttemptOutcome> => {
-  const held = await ask({ type: "holdDebugger" });
-  if (!held.ok) {
-    return { ok: false, reason: held.error ?? "holdDebugger failed" };
-  }
-  await wait(BAR_SETTLE_MS);
-  scrollIntoView(element, "nearest");
-  await wait(SCROLL_SETTLE_MS);
-  element.focus();
-  if (document.activeElement !== element) {
-    await ask({ type: "releaseDebugger" });
-    return { ok: false, reason: "element did not take focus" };
-  }
-  const pressed = await ask({ key: "Enter", modifiers, type: "pressKey" });
-  return pressed.ok ? { ok: true } : { ok: false, reason: pressed.error ?? "pressKey failed" };
-};
-
-export interface PressOptions {
+export interface PressOptions extends RecipeHooks {
   /** Called before each strategy, e.g. to return to the project if a click opened a picture. */
   beforeAttempt?: () => Promise<void>;
   /** How many trusted starts the page saw so far. */
   countStarts: () => number;
-  /** Called with each button before pressing so start detection recognizes fallback buttons. */
-  onCandidate?: (button: HTMLButtonElement) => void;
+  /** Called with each element before pressing so start detection recognizes fallback/learned controls. */
+  onCandidate?: (element: HTMLElement) => void;
   /** Called when a keyboard submit caused Flow to react without firing a button click. */
   onStart?: () => void;
   signal: AbortSignal;
@@ -100,10 +51,9 @@ export interface PressOptions {
 
 export interface PressOutcome {
   ok: boolean;
+  recipeId?: string;
   strategy?: PressStrategy;
 }
-
-type AttemptOutcome = { ok: true } | { ok: false; reason: string };
 
 const GENERATE_STRATEGIES: readonly PressStrategy[] = [
   "debugger-click",
@@ -123,7 +73,7 @@ const RETRY_STRATEGIES: readonly PressStrategy[] = [
 const runStrategy = async (
   strategy: PressStrategy,
   getCandidates: () => HTMLButtonElement[],
-  onCandidate: ((button: HTMLButtonElement) => void) | undefined,
+  onCandidate: ((element: HTMLElement) => void) | undefined,
 ): Promise<AttemptOutcome> => {
   if (strategy === "debugger-ctrl-enter") {
     const prompt = activePromptBox();
@@ -140,19 +90,86 @@ const runStrategy = async (
   onCandidate?.(button);
   switch (strategy) {
     case "debugger-click": {
-      return clickButtonForReal(button, "center");
+      return clickElementWithDebugger(button, "center");
     }
     case "debugger-click-nearest": {
-      return clickButtonForReal(button, "nearest");
+      return clickElementWithDebugger(button, "nearest");
     }
     case "debugger-button-enter": {
       return focusAndPressEnter(button, 0);
+    }
+    case "learned-recipe": {
+      return { ok: false, reason: "handled separately" };
     }
     case "script-click": {
       button.click();
       return { ok: true };
     }
   }
+};
+
+export const flowGeneratePageState = (): RecipePageState => {
+  const prompt = activePromptBox();
+  if (prompt && typeof prompt.closest === "function" && prompt.closest(SELECTORS.composerOverlay)) {
+    return "overlay";
+  }
+  return "default";
+};
+
+const tryLearnedRecipe = async (
+  label: "Generate" | "Retry",
+  goal: RecipeGoal,
+  pageState: RecipePageState,
+  isSeen: () => boolean,
+  options: PressOptions,
+): Promise<PressOutcome | undefined> => {
+  if (isSeen()) {
+    return { ok: true };
+  }
+  const getRecipes = options.getRecipes ?? askRecipes;
+  const reportOutcome = options.onRecipeOutcome ?? sendRecipeOutcome;
+  const recipes = await getRecipes("flow", pageState, goal);
+  if (recipes.length === 0) {
+    return undefined;
+  }
+  options.signal.throwIfAborted();
+  if (isSeen()) {
+    return { ok: true };
+  }
+  const [best] = findRecipeMatches(recipes, {
+    goal,
+    overlaySelector: SELECTORS.composerOverlay,
+    pageState,
+    promptBox: activePromptBox(),
+    site: "flow",
+  });
+  if (!best) {
+    return undefined;
+  }
+  await options.beforeAttempt?.();
+  if (isSeen()) {
+    return { ok: true };
+  }
+  options.onCandidate?.(best.element);
+  let clicked = await clickElementWithDebugger(best.element, "center");
+  if (!clicked.ok && !clicked.sentInput && !isSeen()) {
+    clicked = await clickElementWithDebugger(best.element, "nearest");
+  }
+  if (!clicked.ok) {
+    console.warn(
+      `[tabgate] Flow ${label} learned recipe ${best.recipe.id} failed: ${clicked.reason}`,
+    );
+    await reportOutcome(best.recipe.id, false);
+    return undefined;
+  }
+  const seen = await isTrueSoon(isSeen, CLICK_SEEN_MS, options.signal);
+  await reportOutcome(best.recipe.id, seen);
+  if (seen) {
+    console.info(`[tabgate] Flow ${label} pressed using learned recipe ${best.recipe.id}`);
+    return { ok: true, recipeId: best.recipe.id, strategy: "learned-recipe" };
+  }
+  console.warn(`[tabgate] Flow ${label} learned recipe ${best.recipe.id} was not seen by the page`);
+  return undefined;
 };
 
 /**
@@ -163,8 +180,10 @@ export const pressWithStrategies = async (
   label: "Generate" | "Retry",
   strategies: readonly PressStrategy[],
   getCandidates: () => HTMLButtonElement[],
-  { beforeAttempt, countStarts, onCandidate, onStart, signal }: PressOptions,
+  options: PressOptions,
+  learned?: { goal: RecipeGoal; pageState: RecipePageState },
 ): Promise<PressOutcome> => {
+  const { beforeAttempt, countStarts, onCandidate, onStart, signal } = options;
   const before = countStarts();
   const isSeen = (): boolean => countStarts() > before;
 
@@ -214,11 +233,29 @@ export const pressWithStrategies = async (
     }
     console.warn(`[tabgate] Flow ${label} strategy ${strategy} was not seen by the page`);
   }
+  if (learned && !isSeen()) {
+    const recipeOutcome = await tryLearnedRecipe(
+      label,
+      learned.goal,
+      learned.pageState,
+      isSeen,
+      options,
+    );
+    if (recipeOutcome) {
+      return recipeOutcome;
+    }
+  }
   return { ok: isSeen() };
 };
 
 export const pressGenerate = (options: PressOptions): Promise<PressOutcome> =>
-  pressWithStrategies("Generate", GENERATE_STRATEGIES, findGenerateCandidates, options);
+  pressWithStrategies("Generate", GENERATE_STRATEGIES, findGenerateCandidates, options, {
+    goal: "flow_generate",
+    pageState: flowGeneratePageState(),
+  });
 
 export const pressRetry = (options: PressOptions): Promise<PressOutcome> =>
-  pressWithStrategies("Retry", RETRY_STRATEGIES, findRetryCandidates, options);
+  pressWithStrategies("Retry", RETRY_STRATEGIES, findRetryCandidates, options, {
+    goal: "flow_retry",
+    pageState: "failed_tile",
+  });

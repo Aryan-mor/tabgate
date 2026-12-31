@@ -82,7 +82,7 @@ const connectionRoutes = ({ apps, connectRequests }: Controlled): ControlRoute[]
 ];
 
 const chromeRoutes = ({
-  controlled: { accounts, api, extension, warnings },
+  controlled: { accounts, api, extension, recipes, warnings },
   showPage,
 }: ControlRouteOptions): ControlRoute[] => [
   {
@@ -142,6 +142,13 @@ const chromeRoutes = ({
     },
     method: "PUT",
     path: "/control/accounts",
+  },
+  {
+    handle: ({ response }) => {
+      sendControlJson(response, { cleared: recipes.clear() });
+    },
+    method: "DELETE",
+    path: "/control/recipes",
   },
 ];
 

@@ -36,13 +36,13 @@ export const serveChat = (port: chrome.runtime.Port): void => {
     id,
     prompt,
   }: Extract<ChatOrder, { type: "chatStart" }>): Promise<void> =>
-    job.run(id, async ({ commit, onStep, send, signal }) => {
+    job.run(id, async ({ commit, onStep, send, showNotice, signal }) => {
       onStep("opening");
       await openChat(signal);
       await checkAccount("Gemini", accounts, signal);
       onStep("preparing");
       const marker = `tabgate message ${id.slice(0, 8)}`;
-      await sendMessage(prompt, marker, { commit, signal });
+      await sendMessage(prompt, marker, { commit, onNotice: showNotice, signal });
       onStep("answering");
       const onChat = (path: GeminiChatPath): void => {
         send({ id, path, type: "chatOpened" });

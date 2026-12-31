@@ -25,6 +25,8 @@ interface Work<Step, Message> {
   commit: () => void;
   onStep: (step: Step) => void;
   send: (message: Message) => void;
+  /** Updates the tab banner text without emitting a new protocol step. */
+  showNotice: (text: string) => void;
   signal: AbortSignal;
 }
 
@@ -94,7 +96,7 @@ export const createPageJob = <Step extends string, Message>({
         send(toStep(id, step));
       };
       try {
-        await work({ commit, onStep, send, signal });
+        await work({ commit, onStep, send, showNotice: banner.show, signal });
       } catch (error) {
         fail(id, error);
       } finally {

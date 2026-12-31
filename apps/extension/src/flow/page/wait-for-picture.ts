@@ -1,16 +1,22 @@
 import type { PictureStep } from "@packages/protocol/picture-options";
+import type { RecipeGoal, RecipeIdentity, RecipePageState } from "@packages/protocol/recipes";
 import { pause, textOf, wait } from "../../page/dom";
 import { readNoticeWarning } from "../../page/notice-warning";
 import { PageProblem } from "../../page/page-problem";
 import { findWarning } from "../../page/warnings";
+import { withoutSpaces } from "../../page/write-text";
+import { createClickLearner, type ClickLearner } from "../../recipes/learn-click";
+import { sendRecipeRecord } from "../../recipes/recipe-messages";
+import { activePromptBox } from "./find-button";
 import { leavePictureView } from "./picture-view";
-import { pressGenerate, pressRetry } from "./press-button";
+import { flowGeneratePageState, pressGenerate, pressRetry } from "./press-button";
 import { SELECTORS, TEXTS } from "./selectors";
 import {
   findFailedTile,
   findNewPicture,
   referencePictureIds,
   scrollToNewest,
+  tilePictureIds,
   visiblePictureIds,
 } from "./tiles";
 
@@ -72,6 +78,8 @@ const createPast = () => {
       }
       return "failed";
     },
+    hasFailedTileChanged: (): boolean =>
+      failedTile !== undefined && findFailedTile(references) !== failedTile,
     /** The project's older tiles load late, so this runs until the moment of the start. */
     update: (): void => {
       for (const id of visiblePictureIds()) {
@@ -118,6 +126,7 @@ const listenForStart = (
 interface Waiting {
   /** Throws when the prompt box no longer holds what was put there. */
   checkPrompt: () => Promise<void>;
+  onLearned?: (recipe: RecipeIdentity) => Promise<boolean>;
   onStep: (step: PictureStep) => void;
   signal: AbortSignal;
 }
@@ -125,6 +134,7 @@ interface Waiting {
 /** Presses Flow's button itself, until the new picture is there. The user can still press it. */
 export const waitForPicture = async ({
   checkPrompt,
+  onLearned = sendRecipeRecord,
   onStep,
   signal,
 }: Waiting): Promise<HTMLImageElement> => {
@@ -143,9 +153,55 @@ export const waitForPicture = async ({
     needsRetry: false,
     starts: 0,
   };
+  let learning:
+    | {
+        controller: AbortController;
+        goal: RecipeGoal;
+        learner: ClickLearner;
+        promptBefore: string;
+        tilesBefore: number;
+        wasInOverlay: boolean;
+      }
+    | undefined;
+
+  const stopLearning = (): void => {
+    learning?.controller.abort();
+    learning = undefined;
+  };
+
+  const beginLearning = (goal: RecipeGoal, pageState: RecipePageState): void => {
+    stopLearning();
+    const controller = new AbortController();
+    const learner = createClickLearner({
+      context: () => ({
+        goal,
+        overlaySelector: SELECTORS.composerOverlay,
+        pageState: goal === "flow_generate" ? flowGeneratePageState() : "failed_tile",
+        promptBox: activePromptBox(),
+        site: "flow",
+      }),
+      onLearned: (recipe) => {
+        void onLearned(recipe);
+      },
+      signal: AbortSignal.any([signal, listening.signal, controller.signal]),
+    });
+    learning = {
+      controller,
+      goal,
+      learner,
+      promptBefore: withoutSpaces(activePromptBox()?.textContent ?? ""),
+      tilesBefore: tilePictureIds().size,
+      wasInOverlay: pageState === "overlay",
+    };
+  };
+
   const countStarts = (): number => progress.starts;
 
   const start = (): void => {
+    if (learning) {
+      learning.learner.confirmEffect();
+      stopLearning();
+    }
     progress.starts += 1;
     if (!progress.hasStarted) {
       past.update();
@@ -158,7 +214,22 @@ export const waitForPicture = async ({
 
   const askAgain = (): void => {
     delete progress.makingSince;
+    beginLearning("flow_retry", "failed_tile");
     onStep("waitingForRetry");
+  };
+
+  const didUserClickTakeEffect = (): boolean => {
+    if (!learning?.learner.hasPending()) {
+      return false;
+    }
+    if (learning.goal === "flow_generate") {
+      const promptNow = withoutSpaces(activePromptBox()?.textContent ?? "");
+      const promptCleared = learning.promptBefore !== "" && promptNow === "";
+      const overlayClosed = learning.wasInOverlay && flowGeneratePageState() !== "overlay";
+      const newTile = tilePictureIds().size > learning.tilesBefore;
+      return promptCleared || overlayClosed || newTile;
+    }
+    return past.hasFailedTileChanged() || tilePictureIds().size > learning.tilesBefore;
   };
 
   const countFailure = (): void => {
@@ -203,8 +274,8 @@ export const waitForPicture = async ({
   };
 
   const knownButtons = new Set<Element>();
-  const onCandidate = (button: HTMLButtonElement): void => {
-    knownButtons.add(button);
+  const onCandidate = (element: HTMLElement): void => {
+    knownButtons.add(element);
   };
 
   /** Presses Retry itself after a failure, and asks the user only when that did not work. */
@@ -243,10 +314,14 @@ export const waitForPicture = async ({
     });
     if (!outcome.ok) {
       await returnToProject();
+      beginLearning("flow_generate", flowGeneratePageState());
       onStep("waitingForPress");
     }
     while (Date.now() < deadline) {
       signal.throwIfAborted();
+      if (didUserClickTakeEffect()) {
+        start();
+      }
       await returnToProject();
       const picture = look();
       if (picture) {
@@ -256,6 +331,7 @@ export const waitForPicture = async ({
       await wait(POLL_MS);
     }
   } finally {
+    stopLearning();
     listening.abort();
   }
   throw new PageProblem("No picture came for 20 minutes, so tabgate stopped waiting.");

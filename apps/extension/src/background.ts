@@ -1,5 +1,7 @@
 import "./zod-setup";
+import { z } from "zod";
 import { APP_URL } from "@packages/protocol/address";
+import { learnedRecipeSchema, type LearnedRecipe } from "@packages/protocol/recipes";
 import { connectDesks } from "./desk/connect-desks";
 import { clickInTab, holdDebugger, pressKeyInTab, releaseDebugger } from "./flow/debugger-click";
 import {
@@ -11,10 +13,14 @@ import { createAppLink } from "./link/app-link";
 import { LINK_STATE_KEY } from "./link/link-state";
 import { popupMessageSchema } from "./link/popup-messages";
 import { protectSecret, readSecret, removeSecret, writeSecret } from "./link/secret-store";
+import { recipePageRequestSchema } from "./recipes/recipe-messages";
 
 const RECONNECT_ALARM = "reconnect";
 /** The shortest period Chrome allows. */
 const RECONNECT_MINUTES = 0.5;
+const RECIPES_CACHE_KEY = "learnedRecipes";
+
+let cachedRecipes: LearnedRecipe[] = [];
 
 const openSocket = (): Promise<WebSocket> =>
   new Promise((resolve, reject) => {
@@ -29,12 +35,28 @@ const openSocket = (): Promise<WebSocket> =>
 
 const link = createAppLink({
   onConnected: connectDesks,
+  onRecipes: (recipes) => {
+    cachedRecipes = recipes;
+    void chrome.storage.session.set({ [RECIPES_CACHE_KEY]: recipes });
+  },
   onState: (state) => {
     void chrome.storage.session.set({ [LINK_STATE_KEY]: state });
   },
   openSocket,
   store: { read: readSecret, remove: removeSecret, write: writeSecret },
 });
+
+const readCachedRecipes = async (): Promise<LearnedRecipe[]> => {
+  if (cachedRecipes.length > 0) {
+    return cachedRecipes;
+  }
+  const saved = await chrome.storage.session.get(RECIPES_CACHE_KEY);
+  const parsed = z.array(learnedRecipeSchema).safeParse(saved[RECIPES_CACHE_KEY]);
+  if (parsed.success) {
+    cachedRecipes = parsed.data;
+  }
+  return cachedRecipes;
+};
 
 const connect = (): void => {
   void link.connect();
@@ -78,6 +100,27 @@ chrome.runtime.onMessage.addListener((rawMessage: unknown, sender, sendResponse)
         sendResponse({ error: text, ok: false } satisfies ClickResult);
       });
     return true;
+  }
+  const recipeRequest = recipePageRequestSchema.safeParse(rawMessage);
+  if (recipeRequest.success) {
+    if (recipeRequest.data.type === "getRecipes") {
+      const { goal, pageState, site } = recipeRequest.data;
+      void readCachedRecipes().then((list) => {
+        sendResponse({
+          recipes: list.filter(
+            (recipe) =>
+              recipe.site === site && recipe.pageState === pageState && recipe.goal === goal,
+          ),
+        });
+      });
+      return true;
+    }
+    const event =
+      recipeRequest.data.type === "recordRecipe"
+        ? { recipe: recipeRequest.data.recipe, type: "recipeRecord" as const }
+        : { id: recipeRequest.data.id, ok: recipeRequest.data.ok, type: "recipeOutcome" as const };
+    sendResponse({ ok: link.sendRecipeEvent(event) });
+    return false;
   }
   const message = popupMessageSchema.safeParse(rawMessage);
   if (!message.success) {

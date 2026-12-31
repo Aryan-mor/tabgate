@@ -22,6 +22,7 @@
     "./picture-options": "./src/picture-options.ts",
     "./pictures": "./src/pictures.ts",
     "./proof": "./src/proof.ts",
+    "./recipes": "./src/recipes.ts",
     "./refusal": "./src/refusal.ts"
   },
   "dependencies": {
