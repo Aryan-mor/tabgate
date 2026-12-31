@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+### Fixed
+
+- Auto-press of Google Flow's Generate and Retry buttons now works in both the normal and expanded
+  prompt editor states: ranks all enabled candidates (preferring visible buttons inside the active
+  composer/overlay and unobstructed hit points, with safe fallback matching relative to the prompt
+  editor), tries inner hit-test points within the viewport, retries with instant scrolling, focused
+  trusted `Enter`, and verified `Ctrl+Enter` before falling back to manual press, never double-
+  presses once a start is seen, and logs which strategy worked or why a strategy failed.
+
 ## 0.3.0
 
 ### Added
