@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+### Fixed
+
+- Skip sending an empty `recipesSync` message on initial extension connection so older extension
+  workers (`0.3.x`) remain connected until reloaded in `chrome://extensions`.
+
 ## 0.4.0
 
 ### Added
