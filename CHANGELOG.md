@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- Optional `minor`, `kind` (`person`, `place`, `object`) and `description` fields on
+  `POST /v1/images/edits` references (JSON `images` items and multipart form `references`).
+  References marked `minor: true` are never uploaded to Flow; their description and a framing line
+  keeping the face away are placed in the prompt within Flow's 10,000-character limit.
+- Detection of Google Flow minors refusals from error text (requiring a minors word and a picture
+  word, ignoring phrases such as "a minor defect").
+- One automatic retry with all `person` and unclassified references turned into words (keeping
+  `place` and `object` references), skipping the retry when it would be identical.
+- New error code `flow_minors_refusal` (HTTP `422`, not repeatable) with message
+  `"Google Flow does not accept pictures of children. This picture needs another image system."`.
+
+### Fixed
+
+- Treat a missing GitHub release as no update instead of an error.
+
 ## 0.2.0
 
 The first release of tabgate as a program of its own. Before, it ran inside StoryPilot.
