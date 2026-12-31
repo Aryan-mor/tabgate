@@ -186,7 +186,10 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
 
   // Before the API, so that a second tabgate stops here and makes no key.
   const extension = await openExtension(options, chrome.onConnected, handleRecipeEvent, () => {
-    extension.sendRecipes(recipes.list());
+    // Skip empty initial sync so an older extension worker can stay connected until reloaded.
+    if (recipes.count() > 0) {
+      extension.sendRecipes(recipes.list());
+    }
   });
   syncRecipes = () => {
     extension.sendRecipes(recipes.list());
