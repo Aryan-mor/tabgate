@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- Learned click fallback (no LLM) for Flow Generate, Flow Retry, and Gemini Send: when fixed
+  selectors fail and no start was already seen, tabgate tries the best matching learned element
+  description (role, aria-label, title, short label text, tag, type, stable data attributes,
+  landmarks, and position relative to the active prompt editor) via `chrome.debugger` and verifies
+  the expected effect.
+- Capture-phase click learning while waiting for the user to press a control: records the element
+  only when the expected effect follows within a short window, stores no page or prompt text beyond
+  what identifies the element, and never records clicks outside those waiting moments.
+- Bridge recipe store (`learned-recipes.json` in the data folder) synced with the extension over the
+  existing WebSocket link, with success/failure counts and automatic removal after 3 consecutive
+  failures.
+- Learned click count shown in `tabgate status`, interactive `status`, and the control page Status
+  section, plus `tabgate recipes [clear]` (and interactive `recipes [clear]`) and a clear button on
+  the control page.
+
 ## 0.3.1
 
 ### Fixed
