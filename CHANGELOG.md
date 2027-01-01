@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1
+
+### Fixed
+
+- A Flow picture or video no longer depends on the tabgate tab being seen. In a covered or
+  minimized window the tab drew nothing, so a video could fail at "the setting Video". tabgate now
+  keeps it drawing for as long as the job runs, and Chrome shows its debugging bar for that long.
+
 ## 0.5.0
 
 Reload the extension in `chrome://extensions` after updating: an older extension does not know the
