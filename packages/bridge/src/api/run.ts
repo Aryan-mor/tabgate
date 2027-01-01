@@ -52,6 +52,7 @@ const REFUSALS = {
   busy: "line_full",
   lineFull: "line_full",
   offline: "extension_offline",
+  usedUp: "accounts_used_up",
   warning: "site_warning",
 } as const satisfies Record<RefusalReason, ApiErrorCode>;
 

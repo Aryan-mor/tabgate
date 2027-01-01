@@ -1,5 +1,6 @@
 export type ApiErrorCode =
   | "account_not_allowed"
+  | "accounts_used_up"
   | "app_not_found"
   | "connect_busy"
   | "connect_denied"
@@ -36,6 +37,8 @@ export type ApiErrorCode =
 
 const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["account_not_allowed", 403],
+  // Not 429, which libraries wait for and send again.
+  ["accounts_used_up", 403],
   ["app_not_found", 404],
   ["connect_busy", 409],
   ["connect_denied", 403],

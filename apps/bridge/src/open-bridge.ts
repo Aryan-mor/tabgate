@@ -1,6 +1,11 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createAccountsFile, type AccountsFile } from "@packages/bridge/accounts-file";
+import {
+  createUsedUpAccounts,
+  createUsedUpFile,
+  type UsedUpAccounts,
+} from "@packages/bridge/accounts/used-up-accounts";
 import { openApiLink, type ApiLink } from "@packages/bridge/api/api-link";
 import { createAppBook, type AppBook } from "@packages/bridge/api/apps/app-book";
 import { createAppFile } from "@packages/bridge/api/apps/app-file";
@@ -77,6 +82,8 @@ export interface Bridge {
   control: ControlServer;
   extension: ExtensionLink;
   recipes: RecipeBook;
+  /** The accounts that reached their usage limit of Flow. */
+  usedUp: UsedUpAccounts;
   videos: { budget: VideoBudget; limit: VideoLimit };
   warnings: WarningLock;
 }
@@ -135,6 +142,7 @@ const openControl = async (
     | "connectRequests"
     | "extension"
     | "recipes"
+    | "usedUp"
     | "videos"
     | "warnings"
   >,
@@ -190,10 +198,12 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
       recipes.recordOutcome(event.id, event.ok);
     }
   };
+  const usedUp = createUsedUpAccounts(createUsedUpFile(file("used-up-accounts.json")));
   const chrome = createChromeJobs(
     accounts.read,
     warnings,
     () => "click Unlock on tabgate's control page",
+    usedUp,
   );
 
   // Before the API, so that a second tabgate stops here and makes no key.
@@ -229,6 +239,7 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
       host: {
         chromeState: () => extension.status().state,
         readAccounts: accounts.read,
+        readUsedUp: usedUp.list,
         version: manifest.version,
         warnings,
       },
@@ -253,6 +264,7 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
       connectRequests,
       extension,
       recipes,
+      usedUp,
       videos,
       warnings,
     };

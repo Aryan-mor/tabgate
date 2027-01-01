@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { accountsSchema } from "./accounts";
+import { accountIssueSchema, accountsSchema } from "./accounts";
 import { flowProjectChoiceSchema, flowProjectPathSchema } from "./flow-project";
 import {
   MAX_FILE_BYTES,
@@ -60,6 +60,8 @@ export const pictureReportSchema = z.discriminatedUnion("type", [
   z.object({ file: fileInfoSchema, id, type: z.literal("pictureFile") }),
   filePartSchema,
   z.object({
+    /** `usedUp` is only said when Flow charged nothing and nothing else of this job can be running. */
+    accountIssue: accountIssueSchema.optional(),
     id,
     /** Flow itself warned about limits or activity, so nothing may start until the user looked. */
     isWarning: z.boolean(),

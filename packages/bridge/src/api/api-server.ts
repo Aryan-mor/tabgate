@@ -9,7 +9,7 @@ import { UNKNOWN_HOST, type HostFacts } from "./capabilities/host-facts";
 import { createConversationBook, type ConversationStore } from "./chat/conversations";
 import { createConnectRequests, type ConnectRequests } from "./connect/connect-requests";
 import { checkCaller, checkLocal, sendError } from "./http";
-import { rememberFlowProject, type FlowProjectStore } from "./pictures/flow-project";
+import { rememberFlowProject, type FlowProjectFile } from "./pictures/flow-project";
 import { createProjectBook, type ProjectStore } from "./projects/project-book";
 import { createRequestBook, type RequestTimes } from "./requests/request-book";
 import { findRoute } from "./route";
@@ -33,7 +33,7 @@ export interface ApiOptions {
   connectRequests?: ConnectRequests | undefined;
   conversations?: ConversationStore | undefined;
   /** Where the Flow project of the API is kept. */
-  flowProject?: FlowProjectStore | undefined;
+  flowProject?: FlowProjectFile | undefined;
   /** The program that listens. It is named when the port is taken. */
   hostName: string;
   /** What the program around the API tells about itself. */

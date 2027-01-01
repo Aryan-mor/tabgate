@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { JobOrder, JobReport } from "@packages/protocol/jobs";
 import type { OnConnected } from "@packages/protocol/peer";
+import { chooseAccounts, type AccountsWanted, type ChosenAccounts } from "../accounts/job-accounts";
+import { createUsedUpAccounts } from "../accounts/used-up-accounts";
 import type { Problem } from "../problem";
 import { SITE_NAMES, type Site, type WarningLock } from "../warnings/warning-lock";
 
@@ -8,10 +10,9 @@ import { SITE_NAMES, type Site, type WarningLock } from "../warnings/warning-loc
 export const MAX_WAITING_API_JOBS = 20;
 
 const NOT_CONNECTED = "Connect the Chrome extension first.";
-const NOT_ALLOWED = "None of the requested Google accounts is allowed here.";
 
 /** Why a job cannot run. Nothing was sent. */
-export type RefusalReason = "account" | "busy" | "lineFull" | "offline" | "warning";
+export type RefusalReason = "account" | "busy" | "lineFull" | "offline" | "usedUp" | "warning";
 
 export interface Refusal extends Problem {
   reason: RefusalReason;
@@ -23,19 +24,17 @@ interface JobHooks {
   onReport: (report: JobReport) => void;
 }
 
-/** What a job tells the line about itself. */
-export interface JobEntry {
-  /** Narrows the accounts that the person allows, for this job only. */
-  accounts?: readonly string[] | undefined;
+/** What a job tells the line about itself. A warning of its site stops it. */
+export interface JobEntry extends AccountsWanted {
   /** The job waited and never started, so nothing was sent. */
   onRefused?: (problem: string, reason: RefusalReason) => void;
   /** The job waited, and now it is its turn. */
   onTurn?: (job: ChromeJob) => void;
-  /** A warning of this site stops the job. */
-  site?: Site;
 }
 
 export interface ChromeJob {
+  /** The one account that it runs with, once it is its turn. Only a job in Flow has one. */
+  account?: string | undefined;
   /** Lets the next job start. A job that still waits leaves the line. */
   end: () => void;
   id: string;
@@ -49,21 +48,6 @@ export interface JobDoor {
     entry?: JobEntry,
   ) => Refusal | { isWaiting: boolean; job: ChromeJob; ok: true };
 }
-
-/**
- * The accounts a job may use, where an empty list means any. Undefined when the person allows none
- * of those that were asked for.
- */
-const narrowAccounts = (
-  allowed: readonly string[],
-  wanted: readonly string[] | undefined,
-): readonly string[] | undefined => {
-  if (!wanted || allowed.length === 0) {
-    return wanted ?? allowed;
-  }
-  const both = wanted.filter((account) => allowed.includes(account));
-  return both.length > 0 ? both : undefined;
-};
 
 /** `start` is for the app itself. */
 export interface ChromeJobs extends JobDoor {
@@ -82,7 +66,7 @@ interface LineJob {
   owner: Owner;
 }
 
-interface RunningJob extends LineJob {
+interface RunningJob extends LineJob, ChosenAccounts {
   send: Send;
 }
 
@@ -112,6 +96,7 @@ export const createChromeJobs = (
   readAccounts: () => readonly string[] = () => [],
   warnings?: WarningLock,
   howToLift: (site: Site) => string = () => "lift the warning in the program",
+  usedUp = createUsedUpAccounts(),
 ): ChromeJobs => {
   let connected: Send | undefined;
   let running: RunningJob | undefined;
@@ -124,8 +109,11 @@ export const createChromeJobs = (
   });
   const offline = (): Refusal => refused("offline", NOT_CONNECTED);
 
-  /** Why a job can neither start nor wait. */
-  const refusal = (owner: Owner, { accounts, site }: JobEntry): Refusal | undefined => {
+  const choose = (entry: JobEntry) => chooseAccounts(readAccounts(), usedUp, entry);
+
+  /** Why a job can neither start nor wait, or else the accounts that it would start with. */
+  const admit = (owner: Owner, entry: JobEntry): Refusal | (ChosenAccounts & { ok: true }) => {
+    const { site } = entry;
     if (site && warnings?.read(site) !== undefined) {
       const name = SITE_NAMES[site];
       return refused(
@@ -140,13 +128,14 @@ export const createChromeJobs = (
     if (!connected) {
       return offline();
     }
-    if (!narrowAccounts(readAccounts(), accounts)) {
-      return refused("account", NOT_ALLOWED);
+    const choice = choose(entry);
+    if (!choice.ok) {
+      return refused(choice.reason, choice.problem);
     }
     const waitingRequests = waiting.filter((job) => job.owner === "api").length;
     return owner === "api" && waitingRequests >= MAX_WAITING_API_JOBS
       ? refused("lineFull", "Too many requests are waiting already.")
-      : undefined;
+      : choice;
   };
 
   const drop = (
@@ -166,7 +155,22 @@ export const createChromeJobs = (
     drop((job) => job.entry.site === site, problem, "warning");
   };
 
-  const handleOf = ({ entry, id }: LineJob): ChromeJob => ({
+  /** A usage limit that charged nothing uses up the account of its job and locks nothing. */
+  const takeUsageLimit = (report: JobReport): JobReport => {
+    if (!("accountIssue" in report) || report.accountIssue !== "usedUp") {
+      return report;
+    }
+    const account = running?.id === report.id ? running.account : undefined;
+    // Without a known account it stays the warning that it is.
+    if (account === undefined) {
+      return { ...report, accountIssue: undefined };
+    }
+    usedUp.mark(account, report.problem);
+    return { ...report, isWarning: false };
+  };
+
+  const handleOf = (id: string, account?: string): ChromeJob => ({
+    account,
     end: () => {
       waiting = waiting.filter((job) => job.id !== id);
       if (running?.id === id) {
@@ -177,15 +181,9 @@ export const createChromeJobs = (
     },
     id,
     send: (order) => {
-      if (running?.id !== id) {
-        return;
+      if (running?.id === id) {
+        running.send(withAccounts(order, running.accounts));
       }
-      const accounts = narrowAccounts(readAccounts(), entry.accounts);
-      // Never an empty list instead, which would allow every account.
-      if (!accounts) {
-        throw new Error(NOT_ALLOWED);
-      }
-      running.send(withAccounts(order, accounts));
     },
   });
 
@@ -197,34 +195,39 @@ export const createChromeJobs = (
     if (!next) {
       return;
     }
-    // The person can have changed the list while the job waited.
-    if (!narrowAccounts(readAccounts(), next.entry.accounts)) {
-      next.entry.onRefused?.(NOT_ALLOWED, "account");
+    // The list, and which accounts are used up, can have changed while the job waited.
+    const choice = choose(next.entry);
+    if (!choice.ok) {
+      next.entry.onRefused?.(choice.problem, choice.reason);
       advance();
       return;
     }
-    running = { ...next, send: connected };
-    next.entry.onTurn?.(handleOf(next));
+    running = { ...next, ...choice, send: connected };
+    next.entry.onTurn?.(handleOf(next.id, choice.account));
   };
 
   const startAs =
     (owner: Owner): JobDoor["start"] =>
     (hooks, entry = {}) => {
-      const no = refusal(owner, entry);
-      if (no || !connected) {
-        return no ?? offline();
+      const admitted = admit(owner, entry);
+      if (!admitted.ok) {
+        return admitted;
+      }
+      if (!connected) {
+        return offline();
       }
       const job = { entry, hooks, id: randomUUID(), owner };
       // Between two jobs, requests that already wait still go before a new one.
       const isWaiting = running !== undefined || (owner === "api" && waiting.length > 0);
       if (!isWaiting) {
-        running = { ...job, send: connected };
+        running = { ...job, ...admitted, send: connected };
       } else if (owner === "app") {
         waiting.unshift(job);
       } else {
         waiting.push(job);
       }
-      return { isWaiting, job: handleOf(job), ok: true };
+      const account = isWaiting ? undefined : admitted.account;
+      return { isWaiting, job: handleOf(job.id, account), ok: true };
     };
 
   return {
@@ -241,7 +244,8 @@ export const createChromeJobs = (
             running.hooks.onLost();
           }
         },
-        receive: (report) => {
+        receive: (received) => {
+          const report = takeUsageLimit(received);
           const warning = warningOf(report);
           // A warning counts after its job ended too, but not from a connection that is replaced.
           if (warning && (running?.id === report.id || connected === send)) {

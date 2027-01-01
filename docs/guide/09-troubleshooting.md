@@ -66,3 +66,7 @@ Node's `fetch` waits 5 minutes for headers. Stream chat answers and use long req
 ## Accounts
 
 "The list of Google accounts cannot be read": save it again with `tabgate accounts <emails>`.
+
+`accounts_used_up`: Flow said that each account reached its usage limit. The message, `tabgate
+accounts` and the control page say until when tabgate leaves them alone
+([why](07-optional-features.md#the-usage-limit-of-an-account)). Wait, or add an account.

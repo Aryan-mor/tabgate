@@ -28,7 +28,7 @@ export const checkAccount = async (
   }
   if (!allowed.includes(account)) {
     throw new PageProblem(
-      `${site} uses a Google account that is not in your list. Sign in to one of your accounts in Chrome, then try again.`,
+      `${site} could not be opened with the Google account that tabgate chose from your list. Sign in to your accounts in Chrome, then try again.`,
       false,
       "wrongAccount",
     );

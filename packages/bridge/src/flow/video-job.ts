@@ -20,10 +20,12 @@ const TIMED_OUT =
 export interface FlowVideo {
   /** Only these of the allowed accounts. */
   accounts?: readonly string[] | undefined;
-  /** Runs right before the order is sent. Throws when it must not be sent. */
+  /**
+   * Runs right before the order is sent, again for another account. Throws when it must not be sent.
+   */
   claim: () => void;
   /** Asked when it is the job's turn, as for a picture. */
-  flowProject: () => FlowProjectChoice | undefined;
+  flowProject: (account: string | undefined) => FlowProjectChoice | undefined;
   /** The start frame, then the end frame when there is one. */
   frames: readonly PictureFile[];
   request: VideoRequest;
@@ -42,10 +44,12 @@ export interface VideoFailed {
 }
 
 export interface VideoHooks {
+  /** True lets another account make the video. Only when it was certainly not paid for. */
+  onAccountRefused: () => boolean;
   onFailed: (failed: VideoFailed) => void;
   onFile: (file: VideoFile) => void;
   /** Runs with the project that Flow really opened. */
-  onOpened: (path: FlowProjectPath) => void;
+  onOpened: (path: FlowProjectPath, account: string | undefined) => void;
   onStep: (step: VideoStep, credits?: number) => void;
 }
 
@@ -61,6 +65,7 @@ export const startVideoJob = (
   let end = (): void => undefined;
   let stop = (): void => undefined;
   let watchdog: NodeJS.Timeout | undefined;
+  let account: string | undefined;
 
   const finish = (): void => {
     clearTimeout(watchdog);
@@ -84,7 +89,7 @@ export const startVideoJob = (
         return;
       }
       case "videoProjectOpened": {
-        hooks.onOpened(report.path);
+        hooks.onOpened(report.path, account);
         return;
       }
       case "videoFailed": {
@@ -120,6 +125,14 @@ export const startVideoJob = (
 
   const started = startUploadJob(chrome, {
     accounts,
+    onAccountRefused: () => {
+      if (!hooks.onAccountRefused()) {
+        return false;
+      }
+      // The next account gets the whole time again.
+      clearTimeout(watchdog);
+      return true;
+    },
     onLost: () => {
       fail({ code: "lost", isWarning: false, problem: INTERRUPTED });
     },
@@ -135,10 +148,11 @@ export const startVideoJob = (
     },
     send: (job) => {
       claim();
+      account = job.account;
       sendWithFiles(
         job,
         {
-          flowProject: flowProject(),
+          flowProject: flowProject(account),
           frames: frames.map(toFileInfo),
           id: job.id,
           request,

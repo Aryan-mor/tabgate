@@ -10,6 +10,7 @@ const control: Control = {
   view: {
     accounts: [],
     accountsProblem: null,
+    usedUpAccounts: [{ account: "a@example.com", message: "Usage limit", until: 1_798_800_000 }],
     warnings: [
       { id: "1", message: "Limit reached", site: "flow" },
       { id: "2", message: "Unusual activity", site: "gemini" },
@@ -23,5 +24,13 @@ describe("warnings on the page", () => {
     expect(markup.match(/notice shown/g)).toHaveLength(1);
     expect(markup.indexOf("notice shown")).toBeGreaterThan(markup.indexOf("Limit reached"));
     expect(markup).not.toContain("autofocus");
+  });
+
+  it("names the accounts that are left alone, and why", () => {
+    const markup = renderToStaticMarkup(
+      <GoogleSection control={control} shownWarning={undefined} />,
+    );
+    expect(markup).toContain("a@example.com");
+    expect(markup).toContain("Usage limit");
   });
 });

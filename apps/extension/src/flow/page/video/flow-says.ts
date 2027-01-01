@@ -1,5 +1,5 @@
 import { findAll, textOf } from "../../../page/dom";
-import { PageProblem } from "../../../page/page-problem";
+import { siteWarning, type PageProblem } from "../../../page/page-problem";
 import { findWarning } from "../../../page/warnings";
 import { SELECTORS } from "../selectors";
 import { FlowProblem, readFailure } from "./flow-problem";
@@ -14,12 +14,10 @@ const textParts = (node: Node): string[] => {
 /** The message of a toast, without its buttons and icons. */
 const messageOf = (element: Element): string => textParts(element).filter(Boolean).join(" ");
 
-const toWarning = (text: string): PageProblem => new PageProblem(`Flow says: ${text}`, true);
-
 /** The failure in the words of Flow. A warning of Flow locks it until the person looked. */
 export const toFlowProblem = (text: string, otherwise?: "failed"): PageProblem | undefined => {
   if (findWarning([text]) !== undefined) {
-    return toWarning(text);
+    return siteWarning("Flow", text);
   }
   const code = readFailure(text) ?? otherwise;
   return code && new FlowProblem(code, `Flow says: ${text}`);

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JobOrder, JobReport } from "@packages/protocol/jobs";
+import { createUsedUpAccounts } from "../accounts/used-up-accounts";
 import { startGeminiJob } from "../gemini/gemini-job";
 import { createWarningLock } from "../warnings/warning-lock";
 import { createChromeJobs, MAX_WAITING_API_JOBS, type JobDoor } from "./chrome-jobs";
@@ -218,5 +219,29 @@ describe("a late warning", () => {
     chrome.onConnected(vi.fn());
     peer.receive(warn(id));
     expect(warnings.read("gemini")).toBeUndefined();
+  });
+});
+
+describe("a late usage limit", () => {
+  it("is a warning, because no account of a job is known for it", () => {
+    const warnings = createWarningLock();
+    const usedUp = createUsedUpAccounts();
+    const chrome = createChromeJobs(() => ["a@example.com"], warnings, undefined, usedUp);
+    const peer = chrome.onConnected(vi.fn());
+    const entry = { site: "flow" as const };
+    const started = chrome.api.start({ onLost: vi.fn(), onReport: vi.fn() }, entry);
+    if (!started.ok) {
+      throw new Error(started.problem);
+    }
+    started.job.end();
+    peer.receive({
+      accountIssue: "usedUp",
+      id: started.job.id,
+      isWarning: true,
+      problem: "Usage limit",
+      type: "pictureFailed",
+    });
+    expect(warnings.read("flow")).toBe("Usage limit");
+    expect(usedUp.list()).toEqual([]);
   });
 });

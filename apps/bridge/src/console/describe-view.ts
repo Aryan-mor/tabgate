@@ -11,6 +11,12 @@ const CHROME = {
 export const describeVideos = ({ maxPerRun, used }: ControlView["videos"]): string =>
   `Videos of Flow in this run: ${used} of ${maxPerRun}`;
 
+export const describeUsedUp = (accounts: ControlView["usedUpAccounts"]): string[] =>
+  accounts.map(
+    ({ account, message, until }) =>
+      `${account} is left alone until ${new Date(until * 1000).toLocaleString()}. ${message}`,
+  );
+
 export const describeApps = (apps: ControlView["apps"]): string[] =>
   apps.length === 0 ? ["No program is connected."] : apps.map(({ id, name }) => `${id}  ${name}`);
 
@@ -25,6 +31,7 @@ export const describeView = ({
   learnedRecipes,
   request,
   update,
+  usedUpAccounts,
   version,
   videos,
   warnings,
@@ -39,6 +46,7 @@ export const describeView = ({
     (accounts.length > 0
       ? `Accounts: ${accounts.join(", ")}`
       : "Every signed-in account is allowed."),
+  ...describeUsedUp(usedUpAccounts),
   ...warnings.map(({ message, site }) => `Warning of ${site}: ${message}`),
   ...(request ? [describeRequest(request)] : []),
   ...(update.available ? [`Version ${update.available} is there. Run "tabgate update".`] : []),

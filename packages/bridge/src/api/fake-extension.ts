@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import type { AccountIssue } from "@packages/protocol/accounts";
 import { geminiChatPathSchema } from "@packages/protocol/chat";
 import {
   collectFiles,
@@ -12,6 +13,7 @@ import { flowProjectPathSchema } from "@packages/protocol/flow-project";
 import type { JobOrder, JobReport } from "@packages/protocol/jobs";
 import type { Peer } from "@packages/protocol/peer";
 import type { VideoFailure } from "@packages/protocol/videos";
+import { createUsedUpAccounts, type UsedUpAccounts } from "../accounts/used-up-accounts";
 import { createChromeJobs, type ChromeJobs } from "../extension-link/chrome-jobs";
 import { createWarningLock, type WarningLock } from "../warnings/warning-lock";
 import { serveApi, type ApiDoor, type ApiOptions } from "./api-server";
@@ -67,6 +69,8 @@ export interface FakeExtension {
   /** The job fails, with or without a warning of the site. */
   fail: (order: ChatStart, isWarning?: boolean) => void;
   failPicture: (picture: FakePicture, isWarning?: boolean, problem?: string) => void;
+  /** The page cannot use the account: Flow's usage limit, or it did not open. */
+  refuseAccount: (job: FakePicture | FakeVideo, issue?: AccountIssue) => void;
   /** The picture goes out, after the Flow project was named. */
   make: (picture: FakePicture, file?: PictureFile) => void;
   /** The answer goes out, after the chat was named. */
@@ -88,6 +92,7 @@ export interface FakeExtension {
   pace: Pace;
   stopped: string[];
   url: string;
+  usedUp: UsedUpAccounts;
   warnings: WarningLock;
 }
 
@@ -104,11 +109,17 @@ export const startFakeExtension = async (
       | "projects"
       | "requestTimes"
       | "videos"
-    >
+    > & { usedUp: UsedUpAccounts }
   >,
 ): Promise<FakeExtension> => {
   const warnings = createWarningLock();
-  const chrome = createChromeJobs(options?.host?.readAccounts ?? (() => []), warnings);
+  const usedUp = options?.usedUp ?? createUsedUpAccounts();
+  const chrome = createChromeJobs(
+    options?.host?.readAccounts ?? (() => []),
+    warnings,
+    undefined,
+    usedUp,
+  );
   const messages: ChatStart[] = [];
   const stopped: string[] = [];
   const pictures: FakePicture[] = [];
@@ -271,6 +282,23 @@ export const startFakeExtension = async (
     extension.receive({ id, isWarning, problem: message, type: "pictureFailed" });
   };
 
+  const refuseAccount: FakeExtension["refuseAccount"] = ({ order }, issue = "usedUp") => {
+    const isUsedUp = issue === "usedUp";
+    const failure = {
+      accountIssue: issue,
+      id: order.id,
+      isWarning: isUsedUp,
+      problem: isUsedUp
+        ? "Flow says: You've reached your usage limit. You have not been charged for this generation."
+        : "Flow could not be opened with this account.",
+    };
+    extension.receive(
+      order.type === "videoStart"
+        ? { ...failure, code: isUsedUp ? "quota" : "page", type: "videoFailed" }
+        : { ...failure, type: "pictureFailed" },
+    );
+  };
+
   const make = ({ order }: FakePicture, file = fakePng(768, 1376, pictures.length)): void => {
     const { flowProject, id } = order;
     const made = flowProject === "new" ? "/project/made" : flowProject;
@@ -320,8 +348,10 @@ export const startFakeExtension = async (
     messages,
     pace: "answer",
     pictures,
+    refuseAccount,
     stopped,
     url,
+    usedUp,
     videos,
     videoStep,
     warnings,

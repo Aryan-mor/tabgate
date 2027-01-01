@@ -1,3 +1,4 @@
+import type { AccountIssue } from "@packages/protocol/accounts";
 import type { Peer } from "@packages/protocol/peer";
 import { asAccount } from "../tabs/account-url";
 import { connectToPage } from "../tabs/connect-to-page";
@@ -37,7 +38,7 @@ interface SiteDeskOptions<Order extends OrderBase, Start extends Order & StartBa
   /** The job needs a page that shows nothing of an earlier job. */
   needsFreshPage?: (order: Start) => boolean;
   /** The job ended without a result from the page. */
-  onFailed: (order: Start, problem: string) => void;
+  onFailed: (order: Start, problem: string, accountIssue?: AccountIssue) => void;
   /** The address inside the site at which the job starts. */
   pathOf: (order: Start) => Promise<string>;
   portName: string;
@@ -93,9 +94,9 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
     }
   };
 
-  const fail = (failed: Job<Order, Start>, problem: string): void => {
+  const fail = (failed: Job<Order, Start>, problem: string, accountIssue?: AccountIssue): void => {
     if (job === failed) {
-      onFailed(failed.start, problem);
+      onFailed(failed.start, problem, accountIssue);
       end("failed");
     }
   };
@@ -165,7 +166,8 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
     if (recover) {
       await retry(current, tabId, recover);
     } else {
-      fail(current, texts.notOpened);
+      // A page that never answers after a switch of the account means that it did not open.
+      fail(current, texts.notOpened, current.accountsTried > 0 ? "notOpen" : undefined);
     }
   };
 

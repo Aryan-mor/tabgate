@@ -63,6 +63,8 @@ describe("status", () => {
       line: { running: 0, waiting: 0 },
       models: { chat: "gemini-web", picture: "flow-image" },
       object: "tabgate.status",
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the name in the API
+      used_up_accounts: [],
       warnings: [{ id: warnings.find("flow")?.id, message: "Unusual activity", site: "flow" }],
     });
   });

@@ -1,7 +1,8 @@
 import { collectFiles, splitFile, toFileInfo } from "@packages/protocol/files";
-import type { VideoOrder, VideoStep } from "@packages/protocol/videos";
+import type { VideoFailure, VideoOrder, VideoStep } from "@packages/protocol/videos";
 import { readNoticeWarning } from "../../../page/notice-warning";
 import { createPageJob } from "../../../page/page-job";
+import { UsageLimitProblem } from "../../../page/page-problem";
 import type { FlowPageMessage } from "../../flow-messages";
 import { openForJob } from "../open-for-job";
 import { SELECTORS } from "../selectors";
@@ -20,6 +21,13 @@ const BANNER_TEXTS = {
 
 type StartOrder = Extract<VideoOrder, { type: "videoStart" }>;
 
+const codeOf = (error: unknown): VideoFailure => {
+  if (error instanceof FlowProblem) {
+    return error.code;
+  }
+  return error instanceof UsageLimitProblem ? "quota" : "page";
+};
+
 /** The job that makes one video, once its frames arrived. */
 export const prepareVideo = (
   port: chrome.runtime.Port,
@@ -30,8 +38,9 @@ export const prepareVideo = (
     bannerTexts: BANNER_TEXTS,
     port,
     readWarning: () => readNoticeWarning("Flow", SELECTORS.notice),
-    toFailed: ({ error, id: failed, isWarning, problem }) => ({
-      code: error instanceof FlowProblem ? error.code : "page",
+    toFailed: ({ accountIssue, error, id: failed, isWarning, problem }) => ({
+      ...(accountIssue && { accountIssue }),
+      code: codeOf(error),
       id: failed,
       isWarning,
       problem,

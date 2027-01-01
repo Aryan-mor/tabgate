@@ -58,10 +58,13 @@ const askFlow = (
   let step: PictureStep | "inLine" = "inLine";
   let isRetrying = false;
   let isCancelled = false;
+  /** A person who was asked to press may have started a second picture. */
+  let hasAskedPerson = false;
   let opened: string | null = null;
   let stopCurrent = (): void => undefined;
 
   const setStep = (next: PictureStep | "inLine"): void => {
+    hasAskedPerson ||= next === "waitingForPress" || next === "waitingForRetry";
     step = next;
     onProgress();
   };
@@ -69,8 +72,19 @@ const askFlow = (
   const launch = (variant: PictureVariant, isRetry: boolean) =>
     startFlowJob(
       jobs,
-      { ...variant, accounts, flowProject: () => project.read() ?? NEW_FLOW_PROJECT },
       {
+        ...variant,
+        accounts,
+        flowProject: (account) => project.read(account) ?? NEW_FLOW_PROJECT,
+      },
+      {
+        onAccountRefused: () => {
+          if (hasAskedPerson) {
+            return false;
+          }
+          setStep("inLine");
+          return true;
+        },
         onFailed: (problem, isWarning = false, reason) => {
           if (isCancelled) {
             return;
@@ -97,9 +111,9 @@ const askFlow = (
         onFile: (file) => {
           succeed(() => pictureReply(file));
         },
-        onOpened: (path) => {
+        onOpened: (path, account) => {
           opened = path;
-          project.write(path);
+          project.write(path, account);
           onProgress();
         },
         onStep: setStep,

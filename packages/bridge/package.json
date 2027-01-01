@@ -9,6 +9,7 @@
   },
   "exports": {
     "./accounts-file": "./src/accounts-file.ts",
+    "./accounts/used-up-accounts": "./src/accounts/used-up-accounts.ts",
     "./api/activity": "./src/api/activity.ts",
     "./api/address": "./src/api/address.ts",
     "./api/api-error": "./src/api/api-error.ts",

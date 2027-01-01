@@ -22,6 +22,7 @@ An error has the shape of the OpenAI API:
 | Code                       | HTTP | Retry | Meaning                                                                    |
 | -------------------------- | ---- | ----- | -------------------------------------------------------------------------- |
 | `account_not_allowed`      | 403  | no    | None of the requested accounts is allowed                                  |
+| `accounts_used_up`         | 403  | no    | Every account reached its usage limit of Flow. Nothing was charged         |
 | `app_not_found`            | 404  | no    | The connection was removed                                                 |
 | `connect_busy`             | 409  | no    | Another connection request is open, or too many failed                     |
 | `connect_denied`           | 403  | no    | The person said no                                                         |
@@ -70,6 +71,7 @@ An error has the shape of the OpenAI API:
 | Video file                                     | 100 MB                     |
 | Reference description                          | 500 characters             |
 | Accounts in the list or header                 | 5                          |
+| An account after its usage limit of Flow       | left alone for 24 hours    |
 | Body of chat, responses and conversations      | 4 MB                       |
 | Body of connect, redeem, prove and project     | 4 KB                       |
 | Requests that wait in line                     | 20                         |

@@ -1,3 +1,4 @@
+import type { AccountIssue } from "@packages/protocol/accounts";
 import { splitFile, type BinaryFile } from "@packages/protocol/files";
 import type { JobOrder, JobReport } from "@packages/protocol/jobs";
 import type { ChromeJob, JobDoor, Refusal, RefusalReason } from "../extension-link/chrome-jobs";
@@ -9,10 +10,15 @@ export type SendFailure = Problem & { error: unknown };
 export interface UploadJob {
   /** Only these of the allowed accounts. */
   accounts: readonly string[] | undefined;
+  /**
+   * Flow could not use the account of the job. True starts it again with another one, so it is only
+   * true when nothing can have been made. The caller then also forgets what the job reported.
+   */
+  onAccountRefused: () => boolean;
   onLost: () => void;
   onRefused: (problem: string, reason: RefusalReason) => void;
   onReport: (report: JobReport) => void;
-  /** For a job that had to wait. */
+  /** For a job that had to wait, or that was started again. */
   onSendFailed: (failure: SendFailure) => void;
   /** The job waited, and now it is its turn. */
   onTurn: () => void;
@@ -40,12 +46,33 @@ export const sendWithFiles = (
   }
 };
 
+const accountIssueOf = (report: JobReport): AccountIssue | undefined =>
+  report.type === "pictureFailed" || report.type === "videoFailed"
+    ? report.accountIssue
+    : undefined;
+
 /** A job in Flow that starts with files to upload. Never runs a hook before it returns. */
 export const startUploadJob = (
   chrome: JobDoor,
-  { accounts, onLost, onRefused, onReport, onSendFailed, onTurn, send, stopOrder }: UploadJob,
+  {
+    accounts,
+    onAccountRefused,
+    onLost,
+    onRefused,
+    onReport,
+    onSendFailed,
+    onTurn,
+    send,
+    stopOrder,
+  }: UploadJob,
 ): Refusal | SendFailure | StartedUploadJob => {
-  let end = (): void => undefined;
+  /** The job that runs or waits now, which is a new one after an account was refused. */
+  let current: ChromeJob | undefined;
+  const skipped: string[] = [];
+
+  const end = (): void => {
+    current?.end();
+  };
 
   const trySend = (job: ChromeJob): SendFailure | undefined => {
     try {
@@ -58,29 +85,69 @@ export const startUploadJob = (
     }
   };
 
-  const started = chrome.start(
-    { onLost, onReport },
-    {
-      accounts,
-      onRefused: (problem, reason) => {
-        end();
-        onRefused(problem, reason);
+  const takeTurn = (job: ChromeJob): void => {
+    current = job;
+    onTurn();
+    const failed = trySend(job);
+    if (failed) {
+      onSendFailed(failed);
+    }
+  };
+
+  const launch = (): ReturnType<JobDoor["start"]> =>
+    chrome.start(
+      {
+        onLost,
+        onReport: (report) => {
+          if (!startedAgain(report)) {
+            onReport(report);
+          }
+        },
       },
-      onTurn: (job) => {
-        onTurn();
-        const failed = trySend(job);
-        if (failed) {
-          onSendFailed(failed);
-        }
+      {
+        accounts,
+        onRefused: (problem, reason) => {
+          end();
+          onRefused(problem, reason);
+        },
+        onTurn: takeTurn,
+        site: "flow",
+        skipped: [...skipped],
       },
-      site: "flow",
-    },
-  );
+    );
+
+  /** True when the report was taken care of, by starting the job again with another account. */
+  const startedAgain = (report: JobReport): boolean => {
+    const issue = accountIssueOf(report);
+    const account = current?.account;
+    if (!issue || account === undefined || !onAccountRefused()) {
+      return false;
+    }
+    if (issue === "notOpen") {
+      skipped.push(account);
+    }
+    end();
+    const next = launch();
+    if (!next.ok) {
+      // Any other refusal leaves the failure of the page as the better answer.
+      if (next.reason !== "usedUp") {
+        return false;
+      }
+      onRefused(next.problem, next.reason);
+    } else if (next.isWaiting) {
+      current = next.job;
+    } else {
+      takeTurn(next.job);
+    }
+    return true;
+  };
+
+  const started = launch();
   if (!started.ok) {
     return started;
   }
   const { isWaiting, job } = started;
-  end = job.end;
+  current = job;
   const failed = isWaiting ? undefined : trySend(job);
   if (failed) {
     return failed;
@@ -90,8 +157,8 @@ export const startUploadJob = (
     isWaiting,
     ok: true,
     stop: () => {
-      job.send(stopOrder(job.id));
-      job.end();
+      current?.send(stopOrder(current.id));
+      end();
     },
   };
 };

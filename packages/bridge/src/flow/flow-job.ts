@@ -15,20 +15,22 @@ export interface FlowPicture {
   /** Only these of the allowed accounts. */
   accounts?: readonly string[] | undefined;
   /**
-   * Asked when it is the job's turn, because a job before it can have made the project. Without
-   * one, Flow makes the picture in the extension's own test project.
+   * Asked when it is the job's turn, because a job before it can have made the project. A project
+   * belongs to the account that is named. Without one, Flow uses the extension's own test project.
    */
-  flowProject: () => FlowProjectChoice | undefined;
+  flowProject: (account: string | undefined) => FlowProjectChoice | undefined;
   references: readonly PictureFile[];
   request: PictureRequest;
 }
 
 export interface FlowHooks {
+  /** True lets another account make the picture. See `UploadJob`. */
+  onAccountRefused: () => boolean;
   /** With a reason, the job never started, so nothing was sent. */
   onFailed: (problem: string, isWarning?: boolean, reason?: RefusalReason) => void;
   onFile: (file: PictureFile) => void;
   /** Runs with the project that Flow really opened. */
-  onOpened: (path: FlowProjectPath) => void;
+  onOpened: (path: FlowProjectPath, account: string | undefined) => void;
   onStep: (step: PictureStep) => void;
 }
 
@@ -43,6 +45,7 @@ export const startFlowJob = (
   hooks: FlowHooks,
 ): Problem | Refusal | { ok: true; step: PictureStep | "inLine"; stop: () => void } => {
   let end = (): void => undefined;
+  let account: string | undefined;
 
   const fail = (problem: string, isWarning = false): void => {
     end();
@@ -61,7 +64,7 @@ export const startFlowJob = (
         return;
       }
       case "flowProjectOpened": {
-        hooks.onOpened(report.path);
+        hooks.onOpened(report.path, account);
         return;
       }
       case "pictureFailed": {
@@ -92,6 +95,7 @@ export const startFlowJob = (
 
   const started = startUploadJob(chrome, {
     accounts,
+    onAccountRefused: hooks.onAccountRefused,
     onLost: () => {
       fail(INTERRUPTED);
     },
@@ -106,10 +110,11 @@ export const startFlowJob = (
       hooks.onStep("opening");
     },
     send: (job) => {
+      account = job.account;
       sendWithFiles(
         job,
         {
-          flowProject: flowProject(),
+          flowProject: flowProject(account),
           id: job.id,
           references: references.map(toFileInfo),
           request,

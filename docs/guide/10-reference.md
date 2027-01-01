@@ -93,6 +93,8 @@ Body: `{"prompt":"…","model":"flow-image","size":"1024x1536","quality":"auto",
 required.
 Headers: `X-Tabgate-Request-Id`, `Prefer`, `X-Tabgate-Project`, `X-Tabgate-Accounts`.
 `200`: `{"created":…,"data":[{"b64_json":"…"}],"output_format":"png","size":"768x1376"}`.
+Errors include `site_warning` and `accounts_used_up`
+([accounts](07-optional-features.md#accounts)).
 
 ### `POST /v1/images/edits`
 
@@ -117,7 +119,7 @@ only these values.
 Headers: `X-Tabgate-Request-Id` (required), `Prefer`, `X-Tabgate-Project`, `X-Tabgate-Accounts`.
 `200`: `{"created":…,"credits":10,"data":[{"path":"…/<id>.mp4","media_type":"video/mp4","bytes":…}]}`.
 `path` is a file on this computer. Errors: `credits_not_allowed`, `video_limit`, `flow_policy`,
-`flow_quota`, `flow_failed`, `flow_timeout`, `page_failed`, `site_warning`.
+`flow_quota`, `flow_failed`, `flow_timeout`, `page_failed`, `site_warning`, `accounts_used_up`.
 
 ### `GET /tabgate/v1/videos/{id}`
 
@@ -195,11 +197,14 @@ Errors: `invalid_request` (empty answer or picture request), `request_already_fi
   "limits": { "chat_prompt": 31000, "file_bytes": 31457280, "prompt": 10000, "references": 5 },
   "line": { "running": 1, "waiting": 2 },
   "accounts": [],
+  "used_up_accounts": [{ "account": "a@example.com", "message": "…", "until": 1798890000 }],
   "warnings": [{ "id": "…", "site": "flow", "message": "Unusual activity" }]
 }
 ```
 
 `app.id` is `setup` for the key shown by tabgate. An empty `accounts` means any account.
+`used_up_accounts` are left alone until `until` (seconds since 1970) after their
+[usage limit](07-optional-features.md#the-usage-limit-of-an-account).
 
 ### `DELETE /tabgate/v1/connection`
 

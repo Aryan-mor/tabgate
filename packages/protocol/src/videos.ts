@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { accountsSchema } from "./accounts";
+import { accountIssueSchema, accountsSchema } from "./accounts";
 import { flowProjectChoiceSchema, flowProjectPathSchema } from "./flow-project";
 import { MAX_PROBLEM_LENGTH, MAX_PROMPT_LENGTH, MAX_VIDEO_BYTES, MAX_VIDEO_FRAMES } from "./limits";
 import { fileInfoSchema } from "./pictures";
@@ -63,6 +63,8 @@ export const videoReportSchema = z.discriminatedUnion("type", [
   }),
   z.object({ file: videoFileInfoSchema, id, type: z.literal("videoFile") }),
   z.object({
+    /** As for a picture. */
+    accountIssue: accountIssueSchema.optional(),
     code: z.enum(VIDEO_FAILURES),
     id,
     isWarning: z.boolean(),

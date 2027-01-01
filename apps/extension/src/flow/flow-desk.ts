@@ -100,11 +100,12 @@ export const connectFlowDesk: OnConnected<Order, Report> = (send) =>
     isStop: ({ type }) => type === "pictureStop" || type === "videoStop",
     // The composer keeps frames and settings, so a video starts on a page that was loaded anew.
     needsFreshPage: ({ type }) => type === "videoStart",
-    onFailed: ({ id, type }, problem) => {
+    onFailed: ({ id, type }, problem, accountIssue) => {
+      const failure = { ...(accountIssue && { accountIssue }), id, isWarning: false, problem };
       send(
         type === "videoStart"
-          ? { code: "page", id, isWarning: false, problem, type: "videoFailed" }
-          : { id, isWarning: false, problem, type: "pictureFailed" },
+          ? { ...failure, code: "page", type: "videoFailed" }
+          : { ...failure, type: "pictureFailed" },
       );
     },
     pathOf: ({ flowProject }) => flowPath(flowProject),

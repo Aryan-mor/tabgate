@@ -43,6 +43,12 @@ export const GoogleSection = ({
     ))}
     {view.warnings.length === 0 ? <p>No warning of Flow or Gemini.</p> : null}
     {view.accountsProblem ? <p className="notice">{view.accountsProblem}</p> : null}
+    {view.usedUpAccounts.map(({ account, message, until }) => (
+      <p className="notice" key={account}>
+        <strong>{account}</strong> is left alone until {new Date(until * 1000).toLocaleString()}.{" "}
+        {message}
+      </p>
+    ))}
     <AccountsForm
       accounts={view.accounts}
       onSave={(accounts) => {

@@ -1,3 +1,4 @@
+import type { UsedUpAccount } from "../../accounts/used-up-accounts";
 import type { ExtensionStatus } from "../../extension-link/extension-link";
 import type { WarningLock } from "../../warnings/warning-lock";
 
@@ -6,6 +7,8 @@ export interface HostFacts {
   chromeState: () => ExtensionStatus["state"];
   /** The accounts the person allows. An empty list means any. */
   readAccounts: () => readonly string[];
+  /** The accounts that reached their usage limit of Flow. */
+  readUsedUp?: (() => readonly UsedUpAccount[]) | undefined;
   version: string;
   warnings?: Pick<WarningLock, "find"> | undefined;
 }

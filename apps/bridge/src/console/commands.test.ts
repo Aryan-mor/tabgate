@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountsFile } from "@packages/bridge/accounts-file";
+import { createUsedUpAccounts } from "@packages/bridge/accounts/used-up-accounts";
 import { createAppBook } from "@packages/bridge/api/apps/app-book";
 import { createConnectRequests } from "@packages/bridge/api/connect/connect-requests";
 import { createVideoBudget } from "@packages/bridge/api/video-budget";
@@ -54,6 +55,7 @@ beforeEach(() => {
       unpair: vi.fn(() => Promise.resolve()),
     },
     recipes: createRecipeBook(),
+    usedUp: createUsedUpAccounts(),
     videos: { budget: createVideoBudget(), limit: { read: () => 10, write: vi.fn() } },
     warnings: createWarningLock(),
   };

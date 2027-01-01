@@ -1,5 +1,6 @@
 import { findAll, findOne } from "../../../page/dom";
 import { readNoticeWarning } from "../../../page/notice-warning";
+import { asPlainWarning } from "../../../page/page-problem";
 import { pictureId } from "../picture-url";
 import { SELECTORS } from "../selectors";
 import { newestTile, referencePictureIds, scrollToNewest } from "../tiles";
@@ -45,21 +46,31 @@ export const watchVideo = (
     return isNew ? tile : undefined;
   };
 
+  /** Throws when Flow says that it made none. */
+  const judge = (): HTMLElement | undefined => {
+    const warning = readNoticeWarning("Flow", SELECTORS.notice);
+    if (warning) {
+      throw warning;
+    }
+    toasts.check();
+    const failed = failedTile(frames);
+    if (seeStart() && failed && failed !== failedBefore) {
+      const problem = toFlowProblem(errorTextOf(failed), "failed");
+      if (problem) {
+        throw problem;
+      }
+    }
+    return findVideo();
+  };
+
   return {
     finished: () => {
-      const warning = readNoticeWarning("Flow", SELECTORS.notice);
-      if (warning) {
-        throw warning;
+      try {
+        return judge();
+      } catch (error) {
+        // While Flow still shows a video in the making, it may be the one that was asked for.
+        throw countPending() > pendingBefore ? asPlainWarning(error) : error;
       }
-      toasts.check();
-      const failed = failedTile(frames);
-      if (seeStart() && failed && failed !== failedBefore) {
-        const problem = toFlowProblem(errorTextOf(failed), "failed");
-        if (problem) {
-          throw problem;
-        }
-      }
-      return findVideo();
     },
     hasStarted: seeStart,
     notes: toasts.others,

@@ -1,9 +1,11 @@
+import type { AccountIssue } from "@packages/protocol/accounts";
 import { MAX_PROBLEM_LENGTH } from "@packages/protocol/limits";
 import type { PageSetback } from "../tabs/page-setback";
 import { openBanner } from "./banner";
-import { PageProblem } from "./page-problem";
+import { PageProblem, UsageLimitProblem } from "./page-problem";
 
 interface Failure {
+  accountIssue?: AccountIssue;
   /** What ended the job, for a site that tells more about it. */
   error: unknown;
   id: string;
@@ -37,6 +39,19 @@ interface PageJob<Step, Message> {
   run: (id: string, work: (tools: Work<Step, Message>) => Promise<void>) => Promise<void>;
   stop: () => void;
 }
+
+/**
+ * A usage limit counts only when it ended the job, and no other warning shows. The background
+ * worker passes `notOpen` on only after every account of the job was tried.
+ */
+const accountIssueOf = (cause: unknown, error: unknown): AccountIssue | undefined => {
+  if (error instanceof PageProblem && error.setback === "wrongAccount") {
+    return "notOpen";
+  }
+  return cause instanceof UsageLimitProblem && error instanceof UsageLimitProblem
+    ? "usedUp"
+    : undefined;
+};
 
 /** What a job in a page needs, whatever the site is. */
 export const createPageJob = <Step extends string, Message>({
@@ -76,8 +91,10 @@ export const createPageJob = <Step extends string, Message>({
     const error = readWarning() ?? cause;
     askForRetry(error);
     const problem = error instanceof Error ? error.message : String(error);
+    const accountIssue = accountIssueOf(cause, error);
     send(
       toFailed({
+        ...(accountIssue && { accountIssue }),
         error,
         id,
         isWarning: error instanceof PageProblem && error.isWarning,

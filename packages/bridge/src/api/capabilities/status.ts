@@ -30,6 +30,7 @@ export const toStatus = (
   videos?: VideoOptions,
 ): object => ({
   accounts: host.readAccounts(),
+  usedUpAccounts: host.readUsedUp?.() ?? [],
   app: { id: appId, name, permissions },
   capabilities: listCapabilities(videos !== undefined),
   chrome: host.chromeState(),

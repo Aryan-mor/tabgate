@@ -7,7 +7,7 @@ import {
 import type { ControlView } from "@packages/control-api/view";
 import { NOT_RUNNING } from "./control-client";
 import { describeRecipes, NO_WARNING, UNLOCK_ON_PAGE } from "./describe";
-import { describeApps, describeVideos } from "./describe-view";
+import { describeApps, describeUsedUp, describeVideos } from "./describe-view";
 import { requireTerminal, type Subcommand, type SubcommandContext } from "./subcommand";
 
 const view = async ({ client }: SubcommandContext): Promise<ControlView> => {
@@ -71,6 +71,9 @@ const accounts: Subcommand = async (context, args) => {
   context.write(
     read.accountsProblem ?? (saved ? `Accounts: ${saved}` : "Every signed-in account is allowed."),
   );
+  for (const line of describeUsedUp(read.usedUpAccounts)) {
+    context.write(line);
+  }
   return 0;
 };
 

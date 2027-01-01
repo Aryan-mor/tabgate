@@ -30,7 +30,8 @@ export const preparePicture = (
     bannerTexts: BANNER_TEXTS,
     port,
     readWarning: () => readNoticeWarning("Flow", SELECTORS.notice),
-    toFailed: ({ id: failed, isWarning, problem }) => ({
+    toFailed: ({ accountIssue, id: failed, isWarning, problem }) => ({
+      ...(accountIssue && { accountIssue }),
       id: failed,
       isWarning,
       problem,

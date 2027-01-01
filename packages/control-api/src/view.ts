@@ -23,6 +23,14 @@ const warningSchema = z.object({
   site: z.enum(["flow", "gemini"]),
 });
 
+const usedUpAccountSchema = z.object({
+  account: z.string(),
+  /** What Flow said. */
+  message: z.string(),
+  /** In seconds. */
+  until: z.number(),
+});
+
 const updateSchema = z.object({
   /** The newer version that was found. */
   available: z.string().nullable(),
@@ -51,6 +59,8 @@ export const viewSchema = z.object({
   learnedRecipes: z.number().int().min(0),
   request: connectRequestSchema.nullable(),
   update: updateSchema,
+  /** The accounts that Flow is not asked with for a while, after their usage limit. */
+  usedUpAccounts: z.array(usedUpAccountSchema),
   version: z.string(),
   /** The videos of Flow that this run paid for, and may pay for. */
   videos: z.object({ maxPerRun: z.number().int().min(0), used: z.number().int().min(0) }),

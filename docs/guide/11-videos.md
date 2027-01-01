@@ -21,8 +21,11 @@ your Flow plan.**
 - Without `allow_credits=true` nothing is sent.
 - One run of tabgate makes at most 10 videos. Only a person changes that, in a terminal:
   `tabgate videos limit 20`. A video counts from the moment its button is pressed.
-- tabgate presses the button at most once and never tries a failed video again. If it cannot see
-  that Flow started, it asks the person to look and press (`waiting_for_press`).
+- tabgate presses the button at most once per account and never tries a failed video again. If it
+  cannot see that Flow started, it asks the person to look and press (`waiting_for_press`).
+- One exception: Flow says that the account reached its usage limit and that you have not been
+  charged. With a list of [accounts](07-optional-features.md#the-usage-limit-of-an-account), tabgate
+  then asks the next one, and the video still counts once. Not after `waiting_for_press`.
 - The same request id is never sent twice, also after a restart. `GET /tabgate/v1/videos/{id}` tells
   what became of it.
 
@@ -35,5 +38,6 @@ job, and a hidden tab may then fail.
 ## When it fails
 
 The error message is what Flow said, for example about its rules (`flow_policy`) or missing credits
-(`flow_quota`). `flow_timeout` and `page_failed` after `sent: true` mean that the video may still be
+(`flow_quota`). `accounts_used_up` means that no account had usage left and nothing was charged, so
+the same request id can be used again later. `flow_timeout` and `page_failed` after `sent: true` mean that the video may still be
 in Flow: look there before you ask again. To make it again, and pay again, use a new request id.

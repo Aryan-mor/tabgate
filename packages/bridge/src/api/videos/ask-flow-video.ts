@@ -95,12 +95,18 @@ const askFlowVideo = (
   let isPressed = false;
   // With Chrome gone, the press may have happened without being reported.
   let isLostJob = false;
+  /** A person who was asked to press may have paid for a second video. */
+  let hasAskedPerson = false;
+  let isClaimed = false;
   let opened: string | null = null;
   let isOver = false;
   let giveBack = (): void => undefined;
 
-  /** Before anything is sent: counts the video and writes the note. */
+  /** Before anything is sent: counts the video and writes the note, once for all accounts. */
   const claim = (): void => {
+    if (isClaimed) {
+      return;
+    }
     const refund = budget.claim();
     try {
       store.write(key, record);
@@ -108,6 +114,7 @@ const askFlowVideo = (
       refund();
       throw error;
     }
+    isClaimed = true;
     giveBack = () => {
       refund();
       store.remove(key);
@@ -133,6 +140,7 @@ const askFlowVideo = (
 
   const setStep = (next: VideoStep, credits?: number): void => {
     step = next;
+    hasAskedPerson ||= next === "waitingForPress";
     isPressed ||= next === "making" || next === "saving";
     if (credits !== undefined) {
       record.credits = credits;
@@ -160,19 +168,30 @@ const askFlowVideo = (
     {
       accounts,
       claim,
-      flowProject: () => project.read() ?? NEW_FLOW_PROJECT,
+      flowProject: (account) => project.read(account) ?? NEW_FLOW_PROJECT,
       frames: task.frames,
       request: { prompt: task.prompt },
       timeoutMs,
     },
     {
+      onAccountRefused: () => {
+        if (hasAskedPerson) {
+          return false;
+        }
+        // Flow charged nothing, or never got as far as the button.
+        isPressed = false;
+        record.credits = null;
+        step = "inLine";
+        onProgress();
+        return true;
+      },
       onFailed: (failed) => {
         settleFailure(codeOf(failed), failed.problem, failed.code === "lost");
       },
       onFile: saveVideo,
-      onOpened: (path) => {
+      onOpened: (path, account) => {
         opened = path;
-        project.write(path);
+        project.write(path, account);
         onProgress();
       },
       onStep: setStep,

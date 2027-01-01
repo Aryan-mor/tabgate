@@ -1,10 +1,19 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { flowProjectPathSchema, type FlowProjectPath } from "@packages/protocol/flow-project";
 import { readJsonFile, writeJsonFile } from "../../json-file";
 import type { FlowProjectStore } from "../pictures/flow-project";
 import { projectNameSchema } from "../tabgate-headers";
+import {
+  accountProjectFields,
+  projectFor,
+  withChosen,
+  withOpened,
+  type KeptProject,
+} from "./kept-project";
 
 const projectSchema = z.object({
+  ...accountProjectFields,
   app: z.string(),
   /** Null until Flow made one. */
   flowProject: flowProjectPathSchema.nullable(),
@@ -37,7 +46,7 @@ export const createProjectFile = (file: string): ProjectStore => ({
 /** The named Flow projects. Each belongs to one app. */
 export interface ProjectBook {
   find: (appId: string, name: string) => Project | undefined;
-  /** Creates the name when it is unknown. Without a path, what is known stays. */
+  /** The app chooses. Creates the name when it is unknown. Without a path, what is known stays. */
   put: (appId: string, name: string, flowProject?: FlowProjectPath) => Project;
   /** Where the pictures of this name go. Creates the name when it is unknown. */
   target: (appId: string, name: string) => FlowProjectStore;
@@ -49,10 +58,14 @@ export const createProjectBook = (store?: ProjectStore): ProjectBook => {
   const find = (appId: string, name: string): Project | undefined =>
     projects.find((project) => project.app === appId && project.name === name);
 
-  const put: ProjectBook["put"] = (appId, name, flowProject) => {
+  const save = (
+    appId: string,
+    name: string,
+    change: (kept: KeptProject) => KeptProject,
+  ): Project => {
     const known = find(appId, name);
-    const next = { app: appId, flowProject: flowProject ?? known?.flowProject ?? null, name };
-    if (known?.flowProject === next.flowProject) {
+    const next = { ...change(known ?? { flowProject: null }), app: appId, name };
+    if (known && isDeepStrictEqual(known, next)) {
       return known;
     }
     projects = [...projects.filter((project) => project !== known), next];
@@ -64,15 +77,18 @@ export const createProjectBook = (store?: ProjectStore): ProjectBook => {
     return next;
   };
 
+  const put: ProjectBook["put"] = (appId, name, flowProject) =>
+    save(appId, name, (kept) => (flowProject ? withChosen(kept, flowProject) : kept));
+
   return {
     find,
     put,
     target: (appId, name) => {
       put(appId, name);
       return {
-        read: () => find(appId, name)?.flowProject ?? undefined,
-        write: (path) => {
-          put(appId, name, path);
+        read: (account) => projectFor(find(appId, name) ?? { flowProject: null }, account),
+        write: (path, account) => {
+          save(appId, name, (kept) => withOpened(kept, path, account));
         },
       };
     },

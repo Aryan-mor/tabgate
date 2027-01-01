@@ -1,6 +1,7 @@
 import type { PictureFile, VideoFile } from "@packages/protocol/files";
 import type { VideoRequest, VideoStep } from "@packages/protocol/videos";
 import { pause } from "../../../page/dom";
+import { asPlainWarning } from "../../../page/page-problem";
 import { createClickLearner, type ClickLearner } from "../../../recipes/learn-click";
 import { sendRecipeRecord } from "../../../recipes/recipe-messages";
 import { clearComposer, turnAgentOff, writePrompt } from "../composer";
@@ -89,6 +90,9 @@ const generate = async (
       signal,
       view,
     });
+  } catch (error) {
+    // A second press can still make a video that costs credits.
+    throw starts > 1 ? asPlainWarning(error) : error;
   } finally {
     listening.abort();
   }

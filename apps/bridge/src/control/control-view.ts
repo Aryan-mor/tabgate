@@ -1,4 +1,5 @@
 import type { AccountsFile } from "@packages/bridge/accounts-file";
+import type { UsedUpAccounts } from "@packages/bridge/accounts/used-up-accounts";
 import { API_PORT, apiUrl } from "@packages/bridge/api/address";
 import type { ApiLink } from "@packages/bridge/api/api-link";
 import type { AppBook } from "@packages/bridge/api/apps/app-book";
@@ -25,6 +26,7 @@ export interface Controlled {
   recipes: RecipeBook;
   shutdown: () => void;
   updates: Updates;
+  usedUp: UsedUpAccounts;
   version: string;
   videos: Bridge["videos"];
   warnings: WarningLock;
@@ -49,6 +51,7 @@ export const toView = ({
   extensionFolder,
   recipes,
   updates,
+  usedUp,
   version,
   videos,
   warnings,
@@ -64,6 +67,7 @@ export const toView = ({
     learnedRecipes: recipes.count(),
     request: request ? { ...request, permissions: [...request.permissions] } : null,
     update: updates.view(),
+    usedUpAccounts: [...usedUp.list()],
     version,
     videos: { maxPerRun: videos.budget.limit(), used: videos.budget.used() },
     warnings: SITES.flatMap((site) => {

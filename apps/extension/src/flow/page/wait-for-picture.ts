@@ -2,7 +2,7 @@ import type { PictureStep } from "@packages/protocol/picture-options";
 import type { RecipeGoal, RecipeIdentity, RecipePageState } from "@packages/protocol/recipes";
 import { pause, textOf, wait } from "../../page/dom";
 import { readNoticeWarning } from "../../page/notice-warning";
-import { PageProblem } from "../../page/page-problem";
+import { asPlainWarning, PageProblem, siteWarning } from "../../page/page-problem";
 import { findWarning } from "../../page/warnings";
 import { withoutSpaces } from "../../page/write-text";
 import { createClickLearner, type ClickLearner } from "../../recipes/learn-click";
@@ -29,9 +29,6 @@ const MAKING_TIMEOUT_MS = 3 * 60 * 1000;
 
 const isWarning = (element: Element): boolean => findWarning([textOf(element)]) !== undefined;
 
-const toWarning = (element: Element): PageProblem =>
-  new PageProblem(`Flow says: ${textOf(element).slice(0, 300)}`, true);
-
 /** Everything that was there before the picture was started, so it is never taken for news. */
 const createPast = () => {
   const pictures = new Set<string>();
@@ -47,7 +44,7 @@ const createPast = () => {
         return findNewPicture(pictures, references);
       }
       if (isWarning(tile)) {
-        throw toWarning(tile);
+        throw siteWarning("Flow", textOf(tile));
       }
       return "failed";
     },
@@ -184,6 +181,9 @@ export const waitForPicture = async ({
     progress.needsRetry = true;
   };
 
+  /** Every start before this one ended in a failed tile, or else a picture can still be made. */
+  const mayStillMake = (): boolean => progress.starts > progress.failures + 1;
+
   const look = (): HTMLImageElement | undefined => {
     const warning = readNoticeWarning("Flow", SELECTORS.notice);
     if (warning) {
@@ -273,6 +273,8 @@ export const waitForPicture = async ({
       await retryIfNeeded();
       await wait(POLL_MS);
     }
+  } catch (error) {
+    throw mayStillMake() ? asPlainWarning(error) : error;
   } finally {
     stopLearning();
     listening.abort();
