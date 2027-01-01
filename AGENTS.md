@@ -48,6 +48,11 @@ Never weaken these:
 - A request that may have reached Google is never sent again by itself.
 - A video costs credits: it is sent only with `allow_credits`, within the limit per run that only the
   person sets, and Flow's button is pressed at most once for it.
+- The only exception to the three rules above: Flow says that an account reached its **usage limit**
+  and that nothing was charged, and the person listed their accounts. Nothing is locked then. The
+  account is left alone for 24 hours and the same request runs on the next one, so a video's button
+  is pressed once per account. A request is not moved after the person was asked to press. Without
+  that text, without a list, or when something else may still be made, it stays a warning.
 - A key comes only to the holder of the verifier, after a person's click, once. No key in a URL, a
   log or `hello`.
 - The control page needs a one-time ticket and a session token, no cookies.
