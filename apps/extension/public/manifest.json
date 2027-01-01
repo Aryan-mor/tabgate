@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "tabgate",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApqHxEwPL9Y9gK8X9ueSDcc3erCXzFzfUVT3At6qYj7s+usrgpcPUYnk25cFLcN0ZjBWTordQs8l0Txi58xjpV6bdL6ie0jmxJhucCPc5nKPApvK9HwgiKNmsHMdgimv4hl6aMJRisPDnyPCwGggwD2MCSIGd+RYBroZFKZ2H4Oi/aWUFhJSMVA3dyxPrdwSj2LWHUlDcVrGk30oGegylxEWlV2dJmbNguEtIGk0bxACTgf6AdGXnUJ7mKUJ5Z5uGPJk9Aj64oM9s5cpoiLgCRGKLiRXjBfWXe+hhIccV2qDONMjy3nQiJ5BHT+HCgTXa7iXN8Afs7XEQVAqx6xETFwIDAQAB",
   "description": "Lets tabgate on your computer work in your Google Gemini and Flow tabs.",
   "minimum_chrome_version": "120",

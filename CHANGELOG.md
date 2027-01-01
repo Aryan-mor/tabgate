@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+Reload the extension in `chrome://extensions` after updating: an older extension does not report a
+usage limit or an account that does not open.
+
+### Added
+
+- With a list of Google accounts, a picture or a video in Flow runs with the first one that is not
+  used up, and tabgate switches its tab to it. When Flow says that an account reached its usage limit
+  and that nothing was charged, that account is left alone for 24 hours and the job runs on the next.
+  Google can see this as a way around the limit and may restrict the accounts. Without a list, and
+  for every other warning, nothing changes: the site stays locked until you unlock it.
+- The error `accounts_used_up` when every account is used up, `used_up_accounts` in the status, and
+  the same on the control page and in `tabgate status` and `tabgate accounts`.
+
+### Changed
+
+- With a list of accounts, each one keeps its own Flow project.
+
 ## 0.5.1
 
 ### Fixed
