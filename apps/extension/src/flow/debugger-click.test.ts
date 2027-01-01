@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clickInTab, holdDebugger, pressKeyInTab, releaseDebugger } from "./debugger-click";
+import {
+  clickInTab,
+  holdDebugger,
+  keepRendering,
+  pressKeyInTab,
+  releaseDebugger,
+  stopRendering,
+} from "./debugger-click";
 
 const TAB_ID = 7;
 
@@ -45,6 +52,37 @@ describe("holdDebugger", () => {
     expect(calls).toEqual(["activate", "attach"]);
     await releaseDebugger(TAB_ID);
     expect(calls).toEqual(["activate", "attach", "detach"]);
+  });
+});
+
+describe("keepRendering", () => {
+  it("emulates focus, and stays attached over a click until the job ends", async () => {
+    const { calls, debuggerApi } = fakeChrome();
+    await keepRendering(TAB_ID);
+    expect(debuggerApi.sendCommand).toHaveBeenCalledWith(
+      { tabId: TAB_ID },
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: true },
+    );
+    await clickInTab(TAB_ID, 10, 20);
+    await releaseDebugger(TAB_ID);
+    expect(calls).not.toContain("detach");
+    await stopRendering(TAB_ID);
+    expect(calls.at(-1)).toBe("detach");
+  });
+
+  it("detaches when the job ended before Chrome attached", async () => {
+    const { calls } = fakeChrome();
+    const kept = keepRendering(TAB_ID);
+    await stopRendering(TAB_ID);
+    await kept;
+    expect(calls).toEqual(["attach", "detach", "detach"]);
+  });
+
+  it("does not fail the job when Chrome refuses the debugger", async () => {
+    fakeChrome({ attachError: "Cannot attach to this target" });
+    await expect(keepRendering(TAB_ID)).resolves.toBeUndefined();
+    await stopRendering(TAB_ID);
   });
 });
 

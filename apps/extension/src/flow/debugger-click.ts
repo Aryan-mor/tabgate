@@ -7,6 +7,9 @@ const DEBUGGER_COMMAND_TIMEOUT_MS = 10_000;
 
 type Debuggee = chrome.debugger.Debuggee;
 
+/** Tabs with a running job. Their debugger stays attached, so that they keep drawing. */
+const rendering = new Set<number>();
+
 const withTimeout = <T>(promise: Promise<T>, label: string): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -63,7 +66,37 @@ export const holdDebugger = async (tabId: number): Promise<void> => {
   await attach({ tabId });
 };
 
-export const releaseDebugger = (tabId: number): Promise<void> => detach({ tabId });
+/** Detaches, unless a running job still holds the tab. */
+export const releaseDebugger = (tabId: number): Promise<void> =>
+  rendering.has(tabId) ? Promise.resolve() : detach({ tabId });
+
+export const stopRendering = (tabId: number): Promise<void> => {
+  rendering.delete(tabId);
+  return detach({ tabId });
+};
+
+/**
+ * Lets a hidden or minimized tab draw as a shown one does, until `stopRendering`. Chrome draws
+ * nothing there otherwise, and Flow then never shows what a click changed. Never rejects.
+ */
+export const keepRendering = async (tabId: number): Promise<void> => {
+  rendering.add(tabId);
+  const target: Debuggee = { tabId };
+  try {
+    await attach(target);
+    // The job can have ended while Chrome attached.
+    if (!rendering.has(tabId)) {
+      await detach(target);
+      return;
+    }
+    await withTimeout(
+      chrome.debugger.sendCommand(target, "Emulation.setFocusEmulationEnabled", { enabled: true }),
+      "focus emulation",
+    );
+  } catch {
+    // Best effort: a tab that is shown works without it.
+  }
+};
 
 /**
  * Clicks at a point in the Flow tab the way a real mouse does. Flow ignores clicks from scripts,

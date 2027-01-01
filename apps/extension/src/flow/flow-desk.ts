@@ -4,6 +4,7 @@ import type { PictureOrder, PictureReport } from "@packages/protocol/pictures";
 import type { VideoOrder, VideoReport } from "@packages/protocol/videos";
 import { createSiteDesk } from "../desk/site-desk";
 import { showTab } from "../tabs/work-tab";
+import { keepRendering, stopRendering } from "./debugger-click";
 import { FLOW_PORT, flowPageMessageSchema, type FlowPageMessage } from "./flow-messages";
 import { flowPath, forgetTestProject, saveTestProject } from "./flow-project";
 
@@ -108,6 +109,7 @@ export const connectFlowDesk: OnConnected<Order, Report> = (send) =>
     },
     pathOf: ({ flowProject }) => flowPath(flowProject),
     portName: FLOW_PORT,
+    rendering: { start: keepRendering, stop: stopRendering },
     site: SITE,
     texts: TEXTS,
   });

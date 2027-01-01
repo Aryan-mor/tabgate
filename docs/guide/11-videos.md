@@ -26,6 +26,12 @@ your Flow plan.**
 - The same request id is never sent twice, also after a restart. `GET /tabgate/v1/videos/{id}` tells
   what became of it.
 
+## Chrome in the background
+
+While a picture or a video is made, Chrome shows that tabgate is debugging the browser. This lets the
+Flow tab work while it is hidden or minimized. Leave that bar alone: **Cancel** turns this off for the
+job, and a hidden tab may then fail.
+
 ## When it fails
 
 The error message is what Flow said, for example about its rules (`flow_policy`) or missing credits

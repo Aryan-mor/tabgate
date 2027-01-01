@@ -114,8 +114,20 @@ const fakeChrome = () => {
 let chromeFake: ReturnType<typeof fakeChrome>;
 const received: unknown[] = [];
 
-const newDesk = () =>
+const rendering = {
+  start: (tabId: number): Promise<void> => {
+    chromeFake.calls.push(`draw ${tabId}, ${chromeFake.ports.length} pages`);
+    return Promise.resolve();
+  },
+  stop: (tabId: number): Promise<void> => {
+    chromeFake.calls.push(`rest ${tabId}`);
+    return Promise.resolve();
+  },
+};
+
+const newDesk = (options: { rendering?: typeof rendering } = {}) =>
   createSiteDesk<Order, Order>({
+    ...options,
     follow:
       ({ end }) =>
       (message) => {
@@ -209,6 +221,28 @@ describe("site desk", () => {
       `create ${ORIGIN}/`,
       `go ${ORIGIN}/?authuser=one%40example.com`,
       `go ${ORIGIN}/?authuser=two%40example.com`,
+    ]);
+  });
+
+  it("keeps the tab drawing from before the page is reached until the job ends", async () => {
+    const desk = newDesk({ rendering });
+    desk.receive({ id: "1", path: "/", type: "start" });
+    const first = await page(1);
+    first.say(STUCK);
+    (await page(2)).say("done");
+    desk.receive({ id: "2", path: "/", type: "start" });
+    await page(3);
+    desk.receive({ id: "2", path: "/", type: "stop" });
+    desk.receive({ id: "3", path: "/", type: "start" });
+    await page(4);
+    desk.closed();
+    expect(chromeFake.calls.filter((call) => /^(draw|rest)/.test(call))).toEqual([
+      "draw 1, 0 pages",
+      "rest 1",
+      "draw 1, 2 pages",
+      "rest 1",
+      "draw 1, 3 pages",
+      "rest 1",
     ]);
   });
 

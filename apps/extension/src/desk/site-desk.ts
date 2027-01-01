@@ -29,6 +29,11 @@ interface SiteDeskOptions<Order extends OrderBase, Start extends Order & StartBa
   follow: (job: OpenJob<Start>) => (rawMessage: unknown) => void;
   isStart: (order: Order) => order is Start;
   isStop: (order: Order) => boolean;
+  /** Keeps the page drawing from before a job reaches it until the job ends. */
+  rendering?: {
+    start: (tabId: number) => Promise<void>;
+    stop: (tabId: number) => Promise<void>;
+  };
   /** The job needs a page that shows nothing of an earlier job. */
   needsFreshPage?: (order: Start) => boolean;
   /** The job ended without a result from the page. */
@@ -48,6 +53,7 @@ interface Job<Order, Start> {
   orders: Order[];
   path: string;
   port?: chrome.runtime.Port | undefined;
+  renderingTab?: number;
   start: Start;
   stop: AbortController;
 }
@@ -67,6 +73,7 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
   onFailed,
   pathOf,
   portName,
+  rendering,
   site,
   texts,
 }: SiteDeskOptions<Order, Start>): Peer<Order> => {
@@ -79,6 +86,9 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
       isStale = result === "failed";
       job.stop.abort();
       job.port?.disconnect();
+      if (job.renderingTab !== undefined) {
+        void rendering?.stop(job.renderingTab);
+      }
       job = undefined;
     }
   };
@@ -179,7 +189,12 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
     try {
       current.path = await pathOf(current.start);
       const isFresh = isStale || needsFreshPage?.(current.start) === true;
-      await attach(current, await openWorkTab(site, current.path, isFresh));
+      const tabId = await openWorkTab(site, current.path, isFresh);
+      if (rendering && job === current) {
+        current.renderingTab = tabId;
+        await rendering.start(tabId);
+      }
+      await attach(current, tabId);
     } catch (error) {
       fail(current, messageOf(error));
     }
