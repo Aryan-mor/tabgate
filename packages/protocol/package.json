@@ -23,7 +23,8 @@
     "./pictures": "./src/pictures.ts",
     "./proof": "./src/proof.ts",
     "./recipes": "./src/recipes.ts",
-    "./refusal": "./src/refusal.ts"
+    "./refusal": "./src/refusal.ts",
+    "./videos": "./src/videos.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

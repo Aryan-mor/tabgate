@@ -46,6 +46,8 @@ Never weaken these:
 - **A warning of Flow or Gemini is lifted only by a person's click on tabgate's control page.** No app
   key, permission, API route, MCP tool or command may lift it. `unlock` only opens the page.
 - A request that may have reached Google is never sent again by itself.
+- A video costs credits: it is sent only with `allow_credits`, within the limit per run that only the
+  person sets, and Flow's button is pressed at most once for it.
 - A key comes only to the holder of the verifier, after a person's click, once. No key in a URL, a
   log or `hello`.
 - The control page needs a one-time ticket and a session token, no cookies.
@@ -67,8 +69,8 @@ Also:
 1. `GET http://127.0.0.1:47652/tabgate/v1/hello`.
 2. `POST /tabgate/v1/connect` with `{name, challenge}`, show the code, then `redeem` with the verifier
    until the person allows.
-3. `POST /tabgate/v1/prove`, then use the key with `/v1` as an OpenAI service: `gemini-web` and
-   `flow-image`, no retries, long timeout.
+3. `POST /tabgate/v1/prove`, then use the key with `/v1` as an OpenAI service: `gemini-web`,
+   `flow-image` and `flow-video`, no retries, long timeout.
 4. Without connecting: the person copies address and key from the control page.
 
 Details: [connect](docs/guide/02-connect-an-app.md), [requests](docs/guide/06-long-requests.md),

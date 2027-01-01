@@ -27,7 +27,8 @@ No body. `200`:
     "connect",
     "projects",
     "requests",
-    "warnings"
+    "warnings",
+    "videos"
   ]
 }
 ```
@@ -56,7 +57,7 @@ Errors: `app_not_found`, `invalid_request`.
 
 ### `GET /v1/models`
 
-`200`: `{"object":"list","data":[{"id":"gemini-web","object":"model","created":0,"owned_by":"gemini"},{"id":"flow-image","object":"model","created":0,"owned_by":"flow"}]}`.
+`200`: `{"object":"list","data":[{"id":"gemini-web","object":"model","created":0,"owned_by":"gemini"},{"id":"flow-image","object":"model","created":0,"owned_by":"flow"},{"id":"flow-video","object":"model","created":0,"owned_by":"flow"}]}`.
 
 ### `POST /v1/chat/completions`
 
@@ -102,6 +103,28 @@ When `minor` is `true`, `image_url` (or the form file) may be omitted and Flow n
 picture. Headers and answer as for generations. On a minors refusal, tabgate retries once with all
 person/unclassified references in words (keeping `place` and `object`), or returns
 `flow_minors_refusal`.
+
+## Videos (key)
+
+[Videos](11-videos.md) explains the credits and the errors.
+
+### `POST /v1/videos/generations`
+
+A form (`prompt`, `image` for the start frame, optional `end_image`, `allow_credits=true`) or JSON
+`{"prompt":"…","image_url":"data:…;base64,…","end_image_url":"data:…;base64,…","allow_credits":true}`.
+`model` (`flow-video`), `n` (`1`), `aspect_ratio` (`9:16`) and `seconds` (`8`) are optional and take
+only these values.
+Headers: `X-Tabgate-Request-Id` (required), `Prefer`, `X-Tabgate-Project`, `X-Tabgate-Accounts`.
+`200`: `{"created":…,"credits":10,"data":[{"path":"…/<id>.mp4","media_type":"video/mp4","bytes":…}]}`.
+`path` is a file on this computer. Errors: `credits_not_allowed`, `video_limit`, `flow_policy`,
+`flow_quota`, `flow_failed`, `flow_timeout`, `page_failed`, `site_warning`.
+
+### `GET /tabgate/v1/videos/{id}`
+
+The video of a request id of your program, also after a restart of tabgate. `200`:
+`{"object":"tabgate.video","id":"…","status":"done","path":"…","media_type":"video/mp4","bytes":…,"credits":10,"error":null}`.
+`status` is `done`, `failed` (with the `error` of Flow) or `sent` (it may be in Flow, and there is no
+file here). `404 not_found` means that nothing was sent with this id.
 
 ## Projects (key)
 
@@ -164,9 +187,11 @@ Errors: `invalid_request` (empty answer or picture request), `request_already_fi
     "connect",
     "projects",
     "requests",
-    "warnings"
+    "warnings",
+    "videos"
   ],
-  "models": { "chat": "gemini-web", "picture": "flow-image" },
+  "models": { "chat": "gemini-web", "picture": "flow-image", "video": "flow-video" },
+  "videos": { "max_per_run": 10, "used": 0 },
   "limits": { "chat_prompt": 31000, "file_bytes": 31457280, "prompt": 10000, "references": 5 },
   "line": { "running": 1, "waiting": 2 },
   "accounts": [],

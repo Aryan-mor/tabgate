@@ -13,6 +13,13 @@ export const MAX_PROBLEM_LENGTH = 500;
 export const MAX_REFERENCES = 5;
 export const MAX_ACCOUNTS = 5;
 export const MAX_FILE_BYTES = 30 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+/** A start frame and an end frame. */
+export const MAX_VIDEO_FRAMES = 2;
+/** How long the page looks for a video after the button was pressed. */
+export const VIDEO_WAIT_MS = 15 * 60 * 1000;
+/** After this long the app gives a video job up, so that a dead page cannot hold it forever. */
+export const VIDEO_JOB_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** A multiple of three, so each part is whole base64. A part then fits well inside one message. */
 export const FILE_PART_BYTES = 30_000;

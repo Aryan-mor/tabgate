@@ -88,12 +88,17 @@ interface RunningJob extends LineJob {
 
 /** Every order that starts a job says which Google accounts it may use. */
 const withAccounts = (order: JobOrder, accounts: readonly string[]): JobOrder =>
-  (order.type === "pictureStart" || order.type === "chatStart") && accounts.length > 0
+  (order.type === "pictureStart" || order.type === "videoStart" || order.type === "chatStart") &&
+  accounts.length > 0
     ? { ...order, accounts: [...accounts] }
     : order;
 
 const warningOf = (report: JobReport): { problem: string; site: Site } | undefined => {
-  if ((report.type !== "pictureFailed" && report.type !== "chatFailed") || !report.isWarning) {
+  const isFailure =
+    report.type === "pictureFailed" ||
+    report.type === "videoFailed" ||
+    report.type === "chatFailed";
+  if (!isFailure || !report.isWarning) {
     return undefined;
   }
   return { problem: report.problem, site: report.type === "chatFailed" ? "gemini" : "flow" };

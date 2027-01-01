@@ -7,9 +7,11 @@ import { SELECTORS, TEXTS } from "./selectors";
 
 const TIMEOUT_MS = 5000;
 
-const isOpen = (): boolean => findOne(SELECTORS.aspectRatio) !== null;
+/** Also open in video mode, which has no shape button. */
+const isOpen = (): boolean =>
+  findOne(SELECTORS.settingsPanel) !== null || findOne(SELECTORS.aspectRatio) !== null;
 
-const toggleSettings = async (shouldBeOpen: boolean, signal: AbortSignal): Promise<void> => {
+export const toggleSettings = async (shouldBeOpen: boolean, signal: AbortSignal): Promise<void> => {
   if (isOpen() === shouldBeOpen) {
     return;
   }
@@ -20,22 +22,27 @@ const toggleSettings = async (shouldBeOpen: boolean, signal: AbortSignal): Promi
   }
 };
 
-const findChoice = (matches: (text: string) => boolean): HTMLElement | undefined =>
-  findAll(SELECTORS.settingChoice).find((choice) => isVisible(choice) && matches(textOf(choice)));
+const findChoice = (
+  selector: string,
+  matches: (text: string) => boolean,
+): HTMLElement | undefined =>
+  findAll(selector).find((choice) => isVisible(choice) && matches(textOf(choice)));
 
-const choose = async (
+/** Clicks one radio button of the open settings, unless it is already chosen. */
+export const choose = async (
   what: string,
   matches: (text: string) => boolean,
   signal: AbortSignal,
+  selector: string = SELECTORS.settingChoice,
 ): Promise<void> => {
-  const isChosen = (): boolean => findChoice(matches)?.ariaChecked === "true";
-  const choice = await waitFor(() => findChoice(matches), TIMEOUT_MS, signal);
+  const isChosen = (): boolean => findChoice(selector, matches)?.ariaChecked === "true";
+  const choice = await waitFor(() => findChoice(selector, matches), TIMEOUT_MS, signal);
   if (!choice) {
     throw missing(`the setting ${what}`);
   }
   if (!isChosen()) {
     await pause(signal);
-    findChoice(matches)?.click();
+    findChoice(selector, matches)?.click();
   }
   if (!(await isTrueSoon(isChosen, TIMEOUT_MS, signal))) {
     throw missing(`the setting ${what}`);
@@ -61,7 +68,23 @@ const chooseShape = async (shape: PictureShape, signal: AbortSignal): Promise<vo
   }
 };
 
-const readCost = (): string | undefined =>
+const isVideoMode = (): boolean =>
+  textOf(need(SELECTORS.settings, "the settings")).includes("Video");
+
+/**
+ * A video job leaves Flow in video mode, where pasted pictures become the frames of a video. So a
+ * picture job switches back before it adds anything.
+ */
+export const ensureImageMode = async (signal: AbortSignal): Promise<void> => {
+  if (!isVideoMode()) {
+    return;
+  }
+  await toggleSettings(true, signal);
+  await choose("Image", (text) => text.endsWith("Image"), signal);
+  await toggleSettings(false, signal);
+};
+
+export const readCost = (): string | undefined =>
   findAll(SELECTORS.openPane)
     .map((pane) => TEXTS.cost.exec(textOf(pane))?.[1])
     .find((cost) => cost !== undefined);

@@ -4,7 +4,7 @@ import type { PictureRequest } from "@packages/protocol/pictures";
 import { isTrueSoon, pause } from "../../page/dom";
 import { addReferences, checkComposer, clearComposer, turnAgentOff, writePrompt } from "./composer";
 import { downloadPicture } from "./download-picture";
-import { applySettings } from "./settings";
+import { applySettings, ensureImageMode } from "./settings";
 import { scrollToNewest, tilePictureIds } from "./tiles";
 import { waitForPicture } from "./wait-for-picture";
 
@@ -40,6 +40,7 @@ export const makePicture = async ({
 }: MakePictureOptions): Promise<PictureFile> => {
   onStep("preparing");
   await turnAgentOff(signal);
+  await ensureImageMode(signal);
   await clearComposer(signal);
   // The tab is used again, and only a grid at its top shows which picture is the new one.
   scrollToNewest();

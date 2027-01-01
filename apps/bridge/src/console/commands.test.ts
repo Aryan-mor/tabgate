@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountsFile } from "@packages/bridge/accounts-file";
 import { createAppBook } from "@packages/bridge/api/apps/app-book";
 import { createConnectRequests } from "@packages/bridge/api/connect/connect-requests";
+import { createVideoBudget } from "@packages/bridge/api/video-budget";
 import { createRecipeBook } from "@packages/bridge/recipes/recipe-book";
 import { createWarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { Bridge } from "../open-bridge";
@@ -53,6 +54,7 @@ beforeEach(() => {
       unpair: vi.fn(() => Promise.resolve()),
     },
     recipes: createRecipeBook(),
+    videos: { budget: createVideoBudget(), limit: { read: () => 10, write: vi.fn() } },
     warnings: createWarningLock(),
   };
 });

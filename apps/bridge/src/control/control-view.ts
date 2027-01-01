@@ -10,6 +10,7 @@ import { progressText } from "@packages/bridge/step-texts";
 import { SITES, type WarningLock } from "@packages/bridge/warnings/warning-lock";
 import type { ControlView } from "@packages/control-api/view";
 import type { Autostart } from "../autostart/autostart";
+import type { Bridge } from "../open-bridge";
 import type { Updates } from "../update/updates";
 
 /** The parts of the running program that can be seen and controlled. */
@@ -25,6 +26,7 @@ export interface Controlled {
   shutdown: () => void;
   updates: Updates;
   version: string;
+  videos: Bridge["videos"];
   warnings: WarningLock;
 }
 
@@ -48,6 +50,7 @@ export const toView = ({
   recipes,
   updates,
   version,
+  videos,
   warnings,
 }: Controlled): ControlView => {
   const { running, waiting } = api.activity();
@@ -62,6 +65,7 @@ export const toView = ({
     request: request ? { ...request, permissions: [...request.permissions] } : null,
     update: updates.view(),
     version,
+    videos: { maxPerRun: videos.budget.limit(), used: videos.budget.used() },
     warnings: SITES.flatMap((site) => {
       const warning = warnings.find(site);
       return warning ? [{ ...warning, site }] : [];

@@ -11,10 +11,11 @@ import { SELECTORS } from "./selectors";
 const CHANGE_TIMEOUT_MS = 5000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-const promptBox = (): HTMLElement =>
+export const promptBox = (): HTMLElement =>
   activePromptBox() ?? need(SELECTORS.promptBox, "the prompt box");
 
-const loadedReferences = (): number =>
+/** The pictures in the prompt box that finished loading. In video mode, these are the frames. */
+export const loadedReferences = (): number =>
   findAll(SELECTORS.reference).filter(
     (image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
   ).length;
@@ -45,7 +46,7 @@ export const clearComposer = async (signal: AbortSignal): Promise<void> => {
   }
 };
 
-const pasteFile = ({ bytes, mediaType }: PictureFile, name: string): void => {
+export const pasteFile = ({ bytes, mediaType }: PictureFile, name: string): void => {
   const clipboardData = new DataTransfer();
   clipboardData.items.add(new File([bytes], name, { type: mediaType }));
   const box = promptBox();

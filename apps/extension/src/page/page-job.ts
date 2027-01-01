@@ -4,6 +4,8 @@ import { openBanner } from "./banner";
 import { PageProblem } from "./page-problem";
 
 interface Failure {
+  /** What ended the job, for a site that tells more about it. */
+  error: unknown;
   id: string;
   isWarning: boolean;
   problem: string;
@@ -76,6 +78,7 @@ export const createPageJob = <Step extends string, Message>({
     const problem = error instanceof Error ? error.message : String(error);
     send(
       toFailed({
+        error,
         id,
         isWarning: error instanceof PageProblem && error.isWarning,
         problem: problem.slice(0, MAX_PROBLEM_LENGTH),

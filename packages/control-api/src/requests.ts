@@ -16,6 +16,10 @@ export const autostartSchema = z.object({ state: z.enum(["off", "on", "unsupport
 export type AutostartState = z.infer<typeof autostartSchema>["state"];
 export const autostartRequestSchema = z.object({ isOn: z.boolean() });
 
+/** How many videos one run of the program may pay for. */
+export const maxVideosSchema = z.number().int().min(0).max(100);
+export const videoLimitRequestSchema = z.object({ maxPerRun: maxVideosSchema });
+
 export const updateSettingsSchema = z.object({ checkAutomatically: z.boolean() });
 
 export const pairAnswerSchema = z.object({ code: z.string(), expiresAt: z.number() });

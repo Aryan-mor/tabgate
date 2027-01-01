@@ -15,13 +15,17 @@ export const CAPABILITIES = [
   "warnings",
 ] as const;
 
+/** What this server can do, which depends on whether the program keeps videos. */
+export const listCapabilities = (hasVideos: boolean): readonly string[] =>
+  hasVideos ? [...CAPABILITIES, "videos"] : CAPABILITIES;
+
 /** `GET /tabgate/v1/hello`, for anyone on this computer. It holds nothing secret. */
-export const helloRoutes = (hostName: string, host: HostFacts): Route<[]>[] => [
+export const helloRoutes = (hostName: string, host: HostFacts, hasVideos: boolean): Route<[]>[] => [
   {
     handle: ({ response }) => {
       sendJson(response, 200, {
         apiVersion: API_VERSION,
-        capabilities: CAPABILITIES,
+        capabilities: listCapabilities(hasVideos),
         chrome: host.chromeState(),
         name: hostName,
         object: "tabgate.hello",

@@ -6,10 +6,12 @@ import {
   toFileInfo,
   type FileCollector,
   type PictureFile,
+  type VideoFile,
 } from "@packages/protocol/files";
 import { flowProjectPathSchema } from "@packages/protocol/flow-project";
 import type { JobOrder, JobReport } from "@packages/protocol/jobs";
 import type { Peer } from "@packages/protocol/peer";
+import type { VideoFailure } from "@packages/protocol/videos";
 import { createChromeJobs, type ChromeJobs } from "../extension-link/chrome-jobs";
 import { createWarningLock, type WarningLock } from "../warnings/warning-lock";
 import { serveApi, type ApiDoor, type ApiOptions } from "./api-server";
@@ -20,10 +22,24 @@ export type ChatStart = Extract<JobOrder, { type: "chatStart" }>;
 
 type PictureStart = Extract<JobOrder, { type: "pictureStart" }>;
 
+type VideoStart = Extract<JobOrder, { type: "videoStart" }>;
+
+/** A video that was asked for, with the frames that came along. */
+export interface FakeVideo {
+  frames: PictureFile[];
+  order: VideoStart;
+}
+
 /** A picture that was asked for, with the reference pictures that came along. */
 export interface FakePicture {
   order: PictureStart;
   references: PictureFile[];
+}
+
+/** Files that still arrive, and what to do once they are whole. */
+interface Upload {
+  collector: FileCollector;
+  done: (files: PictureFile[]) => void;
 }
 
 /** How far the extension gets by itself before it waits for the test. */
@@ -40,6 +56,12 @@ export const fakePng = (width = 768, height = 1376, mark = 0): PictureFile => {
   return { bytes, mediaType: "image/png" };
 };
 
+/** An mp4 that is only its first box, which is all that is read of it here. */
+export const fakeMp4 = (mark = 0): VideoFile => {
+  const bytes = new Uint8Array([0, 0, 0, 12, 102, 116, 121, 112, 105, 115, 111, 109, mark]);
+  return { bytes, mediaType: "video/mp4" };
+};
+
 export interface FakeExtension {
   chrome: ChromeJobs;
   /** The job fails, with or without a warning of the site. */
@@ -54,6 +76,13 @@ export interface FakeExtension {
   extension: Peer<JobReport>;
   /** Every message that was to be typed into Gemini, oldest first. */
   messages: ChatStart[];
+  /** Every video that was to be made, oldest first. */
+  videos: FakeVideo[];
+  failVideo: (video: FakeVideo, code?: VideoFailure, problem?: string) => void;
+  /** Flow is pressed and the video goes out. */
+  makeVideo: (video: FakeVideo, file?: VideoFile) => void;
+  /** Reports a step of a video, as the page does before it presses. */
+  videoStep: (video: FakeVideo, step: "making" | "preparing" | "waitingForPress") => void;
   /** Every picture that was to be made, oldest first. */
   pictures: FakePicture[];
   pace: Pace;
@@ -74,6 +103,7 @@ export const startFakeExtension = async (
       | "host"
       | "projects"
       | "requestTimes"
+      | "videos"
     >
   >,
 ): Promise<FakeExtension> => {
@@ -82,7 +112,8 @@ export const startFakeExtension = async (
   const messages: ChatStart[] = [];
   const stopped: string[] = [];
   const pictures: FakePicture[] = [];
-  const uploads = new Map<string, { collector: FileCollector; order: PictureStart }>();
+  const videos: FakeVideo[] = [];
+  const uploads = new Map<string, Upload>();
   let chats = 0;
 
   const extension = chrome.onConnected((order) => {
@@ -95,7 +126,26 @@ export const startFakeExtension = async (
         return;
       }
       case "pictureStart": {
-        uploads.set(order.id, { collector: collectFiles(order.references), order });
+        const done = (references: PictureFile[]): void => {
+          const picture = { order, references };
+          pictures.push(picture);
+          setImmediate(() => {
+            playPicture(picture);
+          });
+        };
+        uploads.set(order.id, { collector: collectFiles(order.references), done });
+        receiveUpload(order.id);
+        return;
+      }
+      case "videoStart": {
+        const done = (frames: PictureFile[]): void => {
+          const video = { frames, order };
+          videos.push(video);
+          setImmediate(() => {
+            playVideo(video);
+          });
+        };
+        uploads.set(order.id, { collector: collectFiles(order.frames), done });
         receiveUpload(order.id);
         return;
       }
@@ -104,7 +154,8 @@ export const startFakeExtension = async (
         return;
       }
       case "chatStop":
-      case "pictureStop": {
+      case "pictureStop":
+      case "videoStop": {
         stopped.push(order.id);
       }
     }
@@ -147,14 +198,60 @@ export const startFakeExtension = async (
     if (data !== undefined) {
       upload?.collector.add(data);
     }
-    const references = upload?.collector.files();
-    if (upload && references) {
+    const files = upload?.collector.files();
+    if (upload && files) {
       uploads.delete(id);
-      const picture = { order: upload.order, references };
-      pictures.push(picture);
-      setImmediate(() => {
-        playPicture(picture);
-      });
+      upload.done(files);
+    }
+  };
+
+  const videoStep: FakeExtension["videoStep"] = ({ order: { id } }, name) => {
+    extension.receive({
+      id,
+      step: name,
+      type: "videoStep",
+      ...(name === "making" && { credits: 10 }),
+    });
+  };
+
+  const sendFile = (id: string, file: PictureFile | VideoFile): void => {
+    for (const data of splitFile(file)) {
+      extension.receive({ data, id, type: "filePart" });
+    }
+  };
+
+  const makeVideo: FakeExtension["makeVideo"] = (video, file = fakeMp4(videos.length)) => {
+    const { flowProject, id } = video.order;
+    const made = flowProject === "new" ? "/project/made" : flowProject;
+    extension.receive({ id, path: flowProjectPathSchema.parse(made), type: "videoProjectOpened" });
+    videoStep(video, "making");
+    extension.receive({ file: toFileInfo(file), id, type: "videoFile" });
+    sendFile(id, file);
+  };
+
+  const failVideo: FakeExtension["failVideo"] = (
+    { order: { id } },
+    code = "failed",
+    problem = "Flow could not make this video",
+  ) => {
+    extension.receive({ code, id, isWarning: false, problem, type: "videoFailed" });
+  };
+
+  const playVideo = (video: FakeVideo): void => {
+    if (fake.pace === "nothing") {
+      return;
+    }
+    const { id } = video.order;
+    extension.receive({ id, step: "opening", type: "videoStep" });
+    if (fake.pace === "opening") {
+      return;
+    }
+    videoStep(video, "preparing");
+    if (fake.pace === "pressing") {
+      videoStep(video, "waitingForPress");
+    }
+    if (fake.pace === "answer") {
+      makeVideo(video);
     }
   };
 
@@ -180,9 +277,7 @@ export const startFakeExtension = async (
     extension.receive({ id, path: flowProjectPathSchema.parse(made), type: "flowProjectOpened" });
     pictureStep(id, "making");
     extension.receive({ file: toFileInfo(file), id, type: "pictureFile" });
-    for (const data of splitFile(file)) {
-      extension.receive({ data, id, type: "filePart" });
-    }
+    sendFile(id, file);
   };
 
   const playPicture = (picture: FakePicture): void => {
@@ -219,12 +314,16 @@ export const startFakeExtension = async (
     extension,
     fail,
     failPicture,
+    failVideo,
     make,
+    makeVideo,
     messages,
     pace: "answer",
     pictures,
     stopped,
     url,
+    videos,
+    videoStep,
     warnings,
   };
   return fake;

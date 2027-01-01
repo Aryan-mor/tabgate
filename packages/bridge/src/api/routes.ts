@@ -18,6 +18,8 @@ import type { RequestBook } from "./requests/request-book";
 import { requestRoutes } from "./requests/request-routes";
 import type { Route } from "./route";
 import type { AnswerRun } from "./run-answerer";
+import type { VideoOptions } from "./videos/ask-flow-video";
+import { videoRoutes } from "./videos/video-routes";
 
 export interface RouteParts {
   activity: () => ApiActivity;
@@ -32,6 +34,7 @@ export interface RouteParts {
   projects: ProjectBook;
   requests: RequestBook;
   token: string;
+  videos?: VideoOptions | undefined;
 }
 
 export interface ApiRoutes {
@@ -55,18 +58,20 @@ export const createRoutes = ({
   projects,
   requests,
   token,
+  videos,
 }: RouteParts): ApiRoutes => ({
   keyed: [
-    ...modelRoutes,
+    ...modelRoutes(videos !== undefined),
     ...chatRoutes({ answer, books, jobs }),
     ...pictureRoutes({ answer, jobs, project: flowProject, projects }),
+    ...videoRoutes({ answer, jobs, project: flowProject, projects, videos }),
     ...projectRoutes(projects),
     ...requestRoutes(requests),
-    ...statusRoutes(host, activity),
+    ...statusRoutes(host, activity, videos),
     ...disconnectRoutes(apps),
   ],
   open: [
-    ...helloRoutes(hostName, host),
+    ...helloRoutes(hostName, host, videos !== undefined),
     ...connectRoutes({ apps, requests: connectRequests }),
     ...proveRoutes(apps, token),
   ],

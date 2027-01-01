@@ -36,7 +36,7 @@ commands of the program are also in [apps/bridge/README.md](apps/bridge/README.m
 ## The API
 
 The address is `http://127.0.0.1:47652/v1`, and each request needs the key from `setup`. The models
-are `gemini-web` and `flow-image`.
+are `gemini-web`, `flow-image` and [`flow-video`](docs/guide/11-videos.md).
 
 | Request                       | What happens                                                        |
 | ----------------------------- | ------------------------------------------------------------------- |
@@ -47,6 +47,7 @@ are `gemini-web` and `flow-image`.
 | `GET /v1/conversations/{id}`  | Returns it, with the address of the chat                            |
 | `POST /v1/images/generations` | Makes a picture in Flow                                             |
 | `POST /v1/images/edits`       | The same with one to five reference pictures                        |
+| `POST /v1/videos/generations` | Makes a video in Flow from a start and an end frame. Costs credits  |
 
 - **Ask for one code block.** The answer is the longest code block of what Gemini wrote. An answer
   without one is an error.

@@ -124,7 +124,7 @@ const newDesk = () =>
       },
     isStart: (order): order is Order => order.type === "start",
     isStop: ({ type }) => type === "stop",
-    onFailed: (_id, problem) => received.push(problem),
+    onFailed: (_order, problem) => received.push(problem),
     pathOf: ({ path }) => Promise.resolve(path),
     portName: "flow",
     site: { key: "flowTabId", origin: ORIGIN },

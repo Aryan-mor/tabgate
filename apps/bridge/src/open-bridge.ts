@@ -12,6 +12,8 @@ import {
 import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
 import { createProjectFile } from "@packages/bridge/api/projects/project-book";
+import { createVideoBudget, type VideoBudget } from "@packages/bridge/api/video-budget";
+import { createVideoStore } from "@packages/bridge/api/video-store";
 import { createChromeJobs, type ChromeJobs } from "@packages/bridge/extension-link/chrome-jobs";
 import {
   openExtensionLink,
@@ -35,6 +37,7 @@ import type { Report } from "./console/report";
 import { serveControl, type ControlServer } from "./control/control-server";
 import type { OpenPage } from "./control/open-page";
 import type { Updates } from "./update/updates";
+import { createVideoLimit, type VideoLimit } from "./videos/video-limit";
 
 export const HOST_NAME = "tabgate";
 
@@ -74,6 +77,7 @@ export interface Bridge {
   control: ControlServer;
   extension: ExtensionLink;
   recipes: RecipeBook;
+  videos: { budget: VideoBudget; limit: VideoLimit };
   warnings: WarningLock;
 }
 
@@ -125,7 +129,14 @@ const openControl = async (
   options: BridgeOptions,
   parts: Pick<
     Bridge,
-    "accounts" | "api" | "apps" | "connectRequests" | "extension" | "recipes" | "warnings"
+    | "accounts"
+    | "api"
+    | "apps"
+    | "connectRequests"
+    | "extension"
+    | "recipes"
+    | "videos"
+    | "warnings"
   >,
 ): Promise<ControlServer> => {
   const { autostart, controlPort, controlStore, extensionFolder, shutdown, updates } = options;
@@ -200,6 +211,8 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
   let showActivity = (): void => undefined;
   let showConnectPage = (): void => undefined;
   let api: ApiLink | undefined;
+  const limit = createVideoLimit(file("videos.json"));
+  const videos = { budget: createVideoBudget(limit.read), limit };
   try {
     const masterKey = await loadMasterKey(masterKeyStore);
     const apps = createAppBook(masterKey, createAppFile(file("apps.json")));
@@ -226,13 +239,23 @@ export const openBridge = async (options: BridgeOptions): Promise<Bridge> => {
       },
       port: apiPort,
       store: tokenStore,
+      videos: { budget: videos.budget, store: createVideoStore(file("videos")) },
     });
     api = opened;
     await turnOn(opened);
     showActivity = () => {
       report?.activity(opened.activity());
     };
-    const parts = { accounts, api: opened, apps, connectRequests, extension, recipes, warnings };
+    const parts = {
+      accounts,
+      api: opened,
+      apps,
+      connectRequests,
+      extension,
+      recipes,
+      videos,
+      warnings,
+    };
     const control = await openControl(options, parts);
     showConnectPage = () => {
       // Without a browser the person still has the commands.

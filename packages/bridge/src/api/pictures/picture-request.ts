@@ -1,11 +1,10 @@
 import { z } from "zod";
-import type { PictureFile } from "@packages/protocol/files";
-import { MAX_FILE_BYTES, MAX_REFERENCES } from "@packages/protocol/limits";
+import { MAX_REFERENCES } from "@packages/protocol/limits";
 import { pictureRequestSchema, type PictureRequest } from "@packages/protocol/pictures";
 import { ApiError } from "../api-error";
 import { parseBody, parseValue } from "../http";
+import { formTexts, fromDataUrl, fromFormFile, readForm, toUploadedPicture } from "../uploads";
 import { MAX_REFERENCE_DESCRIPTION_LENGTH, REFERENCE_KINDS, type PictureReference } from "./minors";
-import { readPicture } from "./picture-bytes";
 import { pictureSettings } from "./picture-settings";
 
 export const IMAGE_MODEL = "flow-image";
@@ -74,27 +73,6 @@ const toRequest = ({ mask, model, n, prompt, quality, ...fields }: Fields): Pict
   return { prompt, ...pictureSettings(fields.size, quality) };
 };
 
-const toReference = (bytes: Uint8Array<ArrayBuffer>): PictureFile => {
-  const facts = readPicture(bytes);
-  if (!facts || bytes.length > MAX_FILE_BYTES) {
-    const limit = MAX_FILE_BYTES / 1024 / 1024;
-    throw new ApiError(
-      "invalid_request",
-      `Each picture must be PNG, JPEG or WebP up to ${limit} MB.`,
-    );
-  }
-  return { bytes, mediaType: facts.mediaType };
-};
-
-/** Nothing is fetched for a caller, so only the picture itself is taken. */
-const fromDataUrl = (url: string | null | undefined): Uint8Array<ArrayBuffer> => {
-  const start = url?.startsWith("data:") ? url.indexOf(";base64,") : -1;
-  if (start < 0) {
-    return refuse("Send each picture as a data: address with base64, not as a file id or a link.");
-  }
-  return Buffer.from((url ?? "").slice(start + ";base64,".length), "base64");
-};
-
 const toEditTask = (fields: Fields, references: readonly PictureReference[]): PictureTask => {
   const request = toRequest(fields);
   if (references.length === 0) {
@@ -119,7 +97,7 @@ const pairFormReferences = (
   metadata: readonly ReferenceMeta[] | undefined,
 ): PictureReference[] => {
   if (!metadata) {
-    return pictures.map((bytes) => ({ file: toReference(bytes), minor: false }));
+    return pictures.map((bytes) => ({ file: toUploadedPicture(bytes), minor: false }));
   }
   if (metadata.length === pictures.length) {
     return metadata.map((meta, index) => {
@@ -127,7 +105,7 @@ const pairFormReferences = (
       const bytes = pictures[index];
       return {
         description: meta.description ?? undefined,
-        file: !minor && bytes ? toReference(bytes) : undefined,
+        file: !minor && bytes ? toUploadedPicture(bytes) : undefined,
         kind: meta.kind ?? undefined,
         minor,
       };
@@ -155,7 +133,7 @@ const pairFormReferences = (
     fileIndex += 1;
     return {
       description: meta.description ?? undefined,
-      file: bytes ? toReference(bytes) : undefined,
+      file: bytes ? toUploadedPicture(bytes) : undefined,
       kind: meta.kind ?? undefined,
       minor,
     };
@@ -168,26 +146,11 @@ export const readGeneration = (body: string): PictureTask => ({
   request: toRequest(parseBody(body, fieldsSchema)),
 });
 
-const readForm = async (body: Buffer, contentType: string): Promise<FormData> => {
-  try {
-    const form = new Response(new Uint8Array(body), { headers: { "content-type": contentType } });
-    return await form.formData();
-  } catch {
-    throw new ApiError("invalid_request", "The form cannot be read.");
-  }
-};
-
 const readFormEdit = async (body: Buffer, contentType: string): Promise<PictureTask> => {
   const form = await readForm(body, contentType);
   const files = [...form.getAll("image"), ...form.getAll("image[]")];
-  const pictures = await Promise.all(
-    files.map(async (file) =>
-      typeof file === "string"
-        ? refuse("Send each picture as a file.")
-        : new Uint8Array(await file.arrayBuffer()),
-    ),
-  );
-  const texts = Object.fromEntries([...form].filter(([, value]) => typeof value === "string"));
+  const pictures = await Promise.all(files.map(fromFormFile));
+  const texts = formTexts(form);
   const metadata = toReferenceMeta(
     typeof texts.references === "string" ? texts.references : undefined,
   );
@@ -220,7 +183,7 @@ export const readEdit = async (body: Buffer, contentType: string): Promise<Pictu
     }
     return {
       description: image.description ?? undefined,
-      file: toReference(fromDataUrl(image.image_url)),
+      file: toUploadedPicture(fromDataUrl(image.image_url)),
       kind: image.kind ?? undefined,
       minor,
     };

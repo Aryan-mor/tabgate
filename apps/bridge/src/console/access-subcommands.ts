@@ -1,12 +1,13 @@
 import {
   clearRecipesAnswerSchema,
+  maxVideosSchema,
   pairAnswerSchema,
   setupAnswerSchema,
 } from "@packages/control-api/requests";
 import type { ControlView } from "@packages/control-api/view";
 import { NOT_RUNNING } from "./control-client";
 import { describeRecipes, NO_WARNING, UNLOCK_ON_PAGE } from "./describe";
-import { describeApps } from "./describe-view";
+import { describeApps, describeVideos } from "./describe-view";
 import { requireTerminal, type Subcommand, type SubcommandContext } from "./subcommand";
 
 const view = async ({ client }: SubcommandContext): Promise<ControlView> => {
@@ -117,6 +118,21 @@ const recipes: Subcommand = async (context, [action]) => {
   return 0;
 };
 
+const videos: Subcommand = async (context, [action, count]) => {
+  if (action !== undefined) {
+    const maxPerRun = maxVideosSchema.safeParse(count === undefined ? undefined : Number(count));
+    if (action !== "limit" || !maxPerRun.success) {
+      context.write("Type: tabgate videos, or tabgate videos limit <0 to 100>.");
+      return 1;
+    }
+    // Every video costs credits of Flow, so a script cannot raise the limit.
+    requireTerminal(context);
+    await context.client.send("PUT", "/control/videos", { maxPerRun: maxPerRun.data });
+  }
+  context.write(describeVideos((await view(context)).videos));
+  return 0;
+};
+
 /** Who may use tabgate: connected programs, the extension, accounts, warnings and the key. */
 export const ACCESS_SUBCOMMANDS: Readonly<Record<string, Subcommand>> = {
   accounts,
@@ -128,4 +144,5 @@ export const ACCESS_SUBCOMMANDS: Readonly<Record<string, Subcommand>> = {
   recipes,
   unlock,
   unpair,
+  videos,
 };

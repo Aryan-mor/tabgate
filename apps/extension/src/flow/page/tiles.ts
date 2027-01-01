@@ -44,7 +44,7 @@ const isReferenceTile = (tile: HTMLElement, references: ReadonlySet<string>): bo
  * The tile in the first place of the grid, where Flow puts new ones. Flow removes tiles that are
  * scrolled out of view, so after scrolling an old tile could look like the newest one.
  */
-const newestTile = (references: ReadonlySet<string>): HTMLElement | undefined => {
+export const newestTile = (references: ReadonlySet<string>): HTMLElement | undefined => {
   const [first] = findAll(SELECTORS.tile)
     .filter((tile) => !isReferenceTile(tile, references))
     .map((tile) => ({ box: tile.getBoundingClientRect(), tile }))

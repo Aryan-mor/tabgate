@@ -1,5 +1,6 @@
 import type { ChatStep } from "@packages/protocol/chat-steps";
 import type { PictureStep } from "@packages/protocol/picture-options";
+import type { VideoStep } from "@packages/protocol/videos";
 import type { RefusalReason } from "../extension-link/chrome-jobs";
 import type { Problem } from "../problem";
 import { ApiError, toApiError, type ApiErrorCode } from "./api-error";
@@ -16,7 +17,8 @@ export type Outcome = { error: ApiError; ok: false } | { ok: true; reply: Reply 
 /** How far a job is. */
 export type JobProgress =
   | { kind: "message"; step: ChatStep | "inLine" }
-  | { kind: "picture"; step: PictureStep | "inLine" };
+  | { kind: "picture"; step: PictureStep | "inLine" }
+  | { kind: "video"; step: VideoStep | "inLine" };
 
 /** One job that was asked for over the API. */
 export interface Run {

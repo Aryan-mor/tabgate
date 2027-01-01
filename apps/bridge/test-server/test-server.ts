@@ -14,6 +14,8 @@ import { createConversationFile } from "@packages/bridge/api/conversation-file";
 import { startFakeExtension, TOKEN, type FakeExtension } from "@packages/bridge/api/fake-extension";
 import { createFlowProjectFile } from "@packages/bridge/api/flow-project-file";
 import { createProjectFile } from "@packages/bridge/api/projects/project-book";
+import { createVideoBudget } from "@packages/bridge/api/video-budget";
+import { createVideoStore } from "@packages/bridge/api/video-store";
 import manifest from "../package.json" with { type: "json" };
 import { COMMANDS, type TestServer } from "./commands";
 
@@ -39,6 +41,7 @@ const startServer = async (): Promise<TestServer> => {
       warnings: { find: (site) => fake.warnings.find(site) },
     },
     projects: createProjectFile(file("projects.json")),
+    videos: { budget: createVideoBudget(), store: createVideoStore(file("videos")) },
   });
 
   return {

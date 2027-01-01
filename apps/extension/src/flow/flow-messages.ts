@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { flowProjectPathSchema } from "@packages/protocol/flow-project";
-import { pictureReportSchema } from "@packages/protocol/pictures";
+import { pictureOrderSchema, pictureReportSchema } from "@packages/protocol/pictures";
+import { videoOrderSchema, videoReportSchema } from "@packages/protocol/videos";
 import { pageReadySchema } from "../tabs/connect-to-page";
 
 export const FLOW_PORT = "flow";
+
+/** What the background worker tells the script inside the Flow page. */
+export const flowOrderSchema = z.discriminatedUnion("type", [pictureOrderSchema, videoOrderSchema]);
+export type FlowOrder = z.infer<typeof flowOrderSchema>;
 
 /** What the script inside the Flow page tells the background worker. */
 export const flowPageMessageSchema = z.discriminatedUnion("type", [
@@ -11,6 +16,7 @@ export const flowPageMessageSchema = z.discriminatedUnion("type", [
   z.object({ path: flowProjectPathSchema, type: z.literal("projectOpened") }),
   z.object({ type: z.literal("projectMissing") }),
   pictureReportSchema,
+  videoReportSchema,
 ]);
 export type FlowPageMessage = z.infer<typeof flowPageMessageSchema>;
 

@@ -12,6 +12,9 @@ export const StatusSection = ({ control: { api, run, view } }: { control: Contro
       {view.activity.waiting > 0 ? ` (${view.activity.waiting} waiting)` : null}
     </p>
     <p>Learned clicks: {view.learnedRecipes}</p>
+    <p>
+      Videos of Flow in this run: {view.videos.used} of {view.videos.maxPerRun}
+    </p>
     <Button
       disabled={view.activity.running === null}
       onClick={() => {

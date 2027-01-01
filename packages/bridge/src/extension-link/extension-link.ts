@@ -59,7 +59,11 @@ const passOn = (
     case "flowProjectOpened":
     case "pictureFailed":
     case "pictureFile":
-    case "pictureStep": {
+    case "pictureStep":
+    case "videoFailed":
+    case "videoFile":
+    case "videoProjectOpened":
+    case "videoStep": {
       peer.receive(message);
       return;
     }

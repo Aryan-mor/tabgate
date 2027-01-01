@@ -35,7 +35,7 @@ export const connectGeminiDesk: OnConnected<ChatOrder, ChatReport> = (send) =>
       },
     isStart,
     isStop: ({ type }) => type === "chatStop",
-    onFailed: (id, problem) => {
+    onFailed: ({ id }, problem) => {
       send({ id, isWarning: false, problem, type: "chatFailed" });
     },
     pathOf: ({ chat }) => Promise.resolve(chat ?? NEW_CHAT_PATH),

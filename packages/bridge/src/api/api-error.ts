@@ -8,8 +8,13 @@ export type ApiErrorCode =
   | "conversation_busy"
   | "conversation_moved_on"
   | "conversation_not_found"
+  | "credits_not_allowed"
   | "extension_offline"
+  | "flow_failed"
   | "flow_minors_refusal"
+  | "flow_policy"
+  | "flow_quota"
+  | "flow_timeout"
   | "forbidden"
   | "invalid_api_key"
   | "invalid_request"
@@ -26,6 +31,7 @@ export type ApiErrorCode =
   | "server_error"
   | "site_warning"
   | "unsupported_parameter"
+  | "video_limit"
   | "warning_changed";
 
 const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
@@ -38,8 +44,13 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["conversation_busy", 409],
   ["conversation_moved_on", 400],
   ["conversation_not_found", 404],
+  ["credits_not_allowed", 403],
   ["extension_offline", 503],
+  ["flow_failed", 422],
   ["flow_minors_refusal", 422],
+  ["flow_policy", 422],
+  ["flow_quota", 422],
+  ["flow_timeout", 422],
   ["forbidden", 403],
   ["invalid_api_key", 401],
   ["invalid_request", 400],
@@ -57,6 +68,8 @@ const STATUS: ReadonlyMap<ApiErrorCode, number> = new Map([
   ["server_error", 500],
   ["site_warning", 403],
   ["unsupported_parameter", 400],
+  // Not 429, which libraries wait for and send again.
+  ["video_limit", 403],
   ["warning_changed", 409],
 ]);
 

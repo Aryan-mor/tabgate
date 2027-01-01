@@ -80,7 +80,11 @@ export const startGeminiJob = (
       case "flowProjectOpened":
       case "pictureFailed":
       case "pictureFile":
-      case "pictureStep": {
+      case "pictureStep":
+      case "videoFailed":
+      case "videoFile":
+      case "videoProjectOpened":
+      case "videoStep": {
         throw new Error(`Unexpected report: ${report.type}`);
       }
     }

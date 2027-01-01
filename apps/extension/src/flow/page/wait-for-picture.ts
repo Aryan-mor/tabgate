@@ -8,9 +8,10 @@ import { withoutSpaces } from "../../page/write-text";
 import { createClickLearner, type ClickLearner } from "../../recipes/learn-click";
 import { sendRecipeRecord } from "../../recipes/recipe-messages";
 import { activePromptBox } from "./find-button";
+import { listenForStart } from "./listen-for-start";
 import { leavePictureView } from "./picture-view";
 import { flowGeneratePageState, pressGenerate, pressRetry } from "./press-button";
-import { SELECTORS, TEXTS } from "./selectors";
+import { SELECTORS } from "./selectors";
 import {
   findFailedTile,
   findNewPicture,
@@ -25,34 +26,6 @@ const MAX_FAILURES = 3;
 const TOTAL_TIMEOUT_MS = 20 * 60 * 1000;
 /** After this time the user is asked to look, but the picture is still accepted. */
 const MAKING_TIMEOUT_MS = 3 * 60 * 1000;
-
-const isStartButton = (target: EventTarget | null, knownButtons: ReadonlySet<Element>): boolean => {
-  const button = target instanceof Element ? target.closest("button") : null;
-  return (
-    button !== null &&
-    (knownButtons.has(button) ||
-      button.matches(SELECTORS.generate) ||
-      TEXTS.retry.test(`${button.ariaLabel ?? ""} ${button.textContent}`))
-  );
-};
-
-const isPromptSent = ({
-  altKey,
-  ctrlKey,
-  isTrusted,
-  key,
-  metaKey,
-  shiftKey,
-  target,
-}: KeyboardEvent): boolean =>
-  isTrusted &&
-  key === "Enter" &&
-  !shiftKey &&
-  !ctrlKey &&
-  !altKey &&
-  !metaKey &&
-  target instanceof Element &&
-  target.closest(SELECTORS.promptBox) !== null;
 
 const isWarning = (element: Element): boolean => findWarning([textOf(element)]) !== undefined;
 
@@ -91,36 +64,6 @@ const createPast = () => {
       failedTile = findFailedTile(references);
     },
   };
-};
-
-/**
- * Calls back each time a picture is started, with the mouse or with the keyboard. The extension's
- * own debugger click counts as trusted too, so it is noticed the same way as the user's press.
- */
-const listenForStart = (
-  onStart: () => void,
-  knownButtons: ReadonlySet<Element>,
-  signal: AbortSignal,
-): void => {
-  const options = { capture: true, signal };
-  document.addEventListener(
-    "click",
-    ({ isTrusted, target }) => {
-      if (isTrusted && isStartButton(target, knownButtons)) {
-        onStart();
-      }
-    },
-    options,
-  );
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (isPromptSent(event)) {
-        onStart();
-      }
-    },
-    options,
-  );
 };
 
 interface Waiting {

@@ -26,14 +26,14 @@ const statusOf = (outcome: Outcome | undefined, { step }: JobProgress): string =
 export const requestView = ({ createdAt, id, outcome, revision, run }: KeptRequest): object => {
   const progress = run.progress();
   const result = outcome();
-  const isPicture = progress.kind === "picture";
+  const isChat = progress.kind === "message";
   return {
     createdAt,
     error: result && !result.ok ? result.error.body : null,
-    flowProject: isPicture ? run.opened() : null,
-    geminiChat: isPicture ? null : run.opened(),
+    flowProject: isChat ? null : run.opened(),
+    geminiChat: isChat ? run.opened() : null,
     id,
-    kind: isPicture ? "picture" : "chat",
+    kind: isChat ? "chat" : progress.kind,
     object: "tabgate.request",
     revision: revision(),
     sent: run.isSent(),

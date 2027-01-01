@@ -13,6 +13,7 @@ export const USAGE = `Usage: tabgate <command>
   allow <code>, deny <code> answer a program that asks to connect
   accounts [emails|all]     the Google accounts to use
   recipes [clear]           show or clear learned clicks
+  videos [limit <n>]        videos of Flow per run, which cost credits
   unlock flow|gemini        show a warning on the control page, where you can lift it
   key [new]                 show what a program needs, or make a new key
   autostart on|off|status   start when you sign in to Windows

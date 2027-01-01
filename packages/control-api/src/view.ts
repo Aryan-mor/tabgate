@@ -52,6 +52,8 @@ export const viewSchema = z.object({
   request: connectRequestSchema.nullable(),
   update: updateSchema,
   version: z.string(),
+  /** The videos of Flow that this run paid for, and may pay for. */
+  videos: z.object({ maxPerRun: z.number().int().min(0), used: z.number().int().min(0) }),
   warnings: z.array(warningSchema),
 });
 export type ControlView = z.infer<typeof viewSchema>;

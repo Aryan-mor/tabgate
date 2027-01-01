@@ -64,6 +64,18 @@ describe("subcommands", () => {
     expect(written[1]).toContain("Learned clicks: 0");
   });
 
+  it("shows and changes the limit of videos", async () => {
+    expect(await run("videos")).toBe(0);
+    expect(await run("videos limit 2")).toBe(0);
+    expect(await run("videos limit many")).toBe(1);
+    expect(bridge.videos.budget.limit()).toBe(2);
+    expect(written).toEqual([
+      "Videos of Flow in this run: 0 of 10",
+      "Videos of Flow in this run: 0 of 2",
+      "Type: tabgate videos, or tabgate videos limit <0 to 100>.",
+    ]);
+  });
+
   it("shows and clears learned clicks", async () => {
     bridge.recipes.record({
       element: { ariaLabel: "Send", tag: "button" },

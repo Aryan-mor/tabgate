@@ -1,16 +1,12 @@
-import {
-  collectFiles,
-  splitFile,
-  toFileInfo,
-  type FileCollector,
-  type PictureFile,
-} from "@packages/protocol/files";
+import { toFileInfo, type PictureFile } from "@packages/protocol/files";
 import type { FlowProjectChoice, FlowProjectPath } from "@packages/protocol/flow-project";
 import type { JobReport } from "@packages/protocol/jobs";
-import type { PictureStep } from "@packages/protocol/picture-options";
+import type { PictureMediaType, PictureStep } from "@packages/protocol/picture-options";
 import type { PictureRequest } from "@packages/protocol/pictures";
-import type { ChromeJob, JobDoor, Refusal, RefusalReason } from "../extension-link/chrome-jobs";
-import { toProblem, type Problem } from "../problem";
+import type { JobDoor, Refusal, RefusalReason } from "../extension-link/chrome-jobs";
+import type { Problem } from "../problem";
+import { createFileReceiver } from "./file-receiver";
+import { sendWithFiles, startUploadJob } from "./upload-job";
 
 const INTERRUPTED =
   "The connection to Chrome was lost. Look in Flow before you try again, because the picture may be there.";
@@ -46,7 +42,6 @@ export const startFlowJob = (
   { accounts, flowProject, references, request }: FlowPicture,
   hooks: FlowHooks,
 ): Problem | Refusal | { ok: true; step: PictureStep | "inLine"; stop: () => void } => {
-  let collector: FileCollector | undefined;
   let end = (): void => undefined;
 
   const fail = (problem: string, isWarning = false): void => {
@@ -54,22 +49,15 @@ export const startFlowJob = (
     hooks.onFailed(problem, isWarning);
   };
 
-  const addPart = (data: string): void => {
-    if (!collector) {
-      throw new Error("A part of a file came before the file was announced.");
-    }
-    collector.add(data);
-    const [file] = collector.files() ?? [];
-    if (file) {
-      end();
-      hooks.onFile(file);
-    }
-  };
+  const receiver = createFileReceiver<PictureMediaType>((file) => {
+    end();
+    hooks.onFile(file);
+  });
 
   const receive = (report: JobReport): void => {
     switch (report.type) {
       case "filePart": {
-        addPart(report.data);
+        receiver.add(report.data);
         return;
       }
       case "flowProjectOpened": {
@@ -81,7 +69,7 @@ export const startFlowJob = (
         return;
       }
       case "pictureFile": {
-        collector = collectFiles([report.file]);
+        receiver.announce(report.file);
         hooks.onStep("saving");
         return;
       }
@@ -92,70 +80,49 @@ export const startFlowJob = (
       case "chatAnswerPart":
       case "chatFailed":
       case "chatOpened":
-      case "chatStep": {
+      case "chatStep":
+      case "videoFailed":
+      case "videoFile":
+      case "videoProjectOpened":
+      case "videoStep": {
         throw new Error(`Unexpected report: ${report.type}`);
       }
     }
   };
 
-  const order = ({ id, send }: ChromeJob): Problem | undefined => {
-    try {
-      send({
-        flowProject: flowProject(),
-        id,
-        references: references.map(toFileInfo),
-        request,
-        type: "pictureStart",
-      });
-      for (const data of references.flatMap(splitFile)) {
-        send({ data, id, type: "filePart" });
-      }
-      return undefined;
-    } catch (error) {
-      // Nothing else can end this job, and it would block Chrome until the app restarts.
-      end();
-      return toProblem(error);
-    }
-  };
-
-  const started = chrome.start(
-    {
-      onLost: () => {
-        fail(INTERRUPTED);
-      },
-      onReport: receive,
+  const started = startUploadJob(chrome, {
+    accounts,
+    onLost: () => {
+      fail(INTERRUPTED);
     },
-    {
-      accounts,
-      onRefused: (problem, reason) => {
-        end();
-        hooks.onFailed(problem, reason === "warning", reason);
-      },
-      onTurn: (job) => {
-        hooks.onStep("opening");
-        const failed = order(job);
-        if (failed) {
-          hooks.onFailed(failed.problem);
-        }
-      },
-      site: "flow",
+    onRefused: (problem, reason) => {
+      hooks.onFailed(problem, reason === "warning", reason);
     },
-  );
+    onReport: receive,
+    onSendFailed: ({ problem }) => {
+      hooks.onFailed(problem);
+    },
+    onTurn: () => {
+      hooks.onStep("opening");
+    },
+    send: (job) => {
+      sendWithFiles(
+        job,
+        {
+          flowProject: flowProject(),
+          id: job.id,
+          references: references.map(toFileInfo),
+          request,
+          type: "pictureStart",
+        },
+        references,
+      );
+    },
+    stopOrder: (id) => ({ id, type: "pictureStop" }),
+  });
   if (!started.ok) {
     return started;
   }
-  const { isWaiting, job } = started;
-  end = job.end;
-  const failed = isWaiting ? undefined : order(job);
-  if (failed) {
-    return failed;
-  }
-  return {
-    ok: true,
-    step: isWaiting ? "inLine" : "opening",
-    stop: () => {
-      job.send({ id: job.id, type: "pictureStop" });
-      job.end();
-    },
-  };
+  end = started.end;
+  return { ok: true, step: started.isWaiting ? "inLine" : "opening", stop: started.stop };
 };

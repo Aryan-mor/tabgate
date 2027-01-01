@@ -1,6 +1,7 @@
 import type { FlowProjectPath } from "@packages/protocol/flow-project";
 import type { OnConnected } from "@packages/protocol/peer";
 import type { PictureOrder, PictureReport } from "@packages/protocol/pictures";
+import type { VideoOrder, VideoReport } from "@packages/protocol/videos";
 import { createSiteDesk } from "../desk/site-desk";
 import { showTab } from "../tabs/work-tab";
 import { FLOW_PORT, flowPageMessageSchema, type FlowPageMessage } from "./flow-messages";
@@ -11,33 +12,43 @@ const SITE = { key: "flowTabId", origin: "https://flow.google.com" } as const;
 const TEXTS = {
   notOpened: "Flow did not open. Sign in to Flow in the tabgate tab of Chrome, then try again.",
   tabClosed:
-    "The Flow tab was closed or left Flow. Look in Flow before you try again, because the picture may be there.",
+    "The Flow tab was closed or left Flow. Look in Flow before you try again, because what you asked for may be there.",
 } as const;
 
-type StartOrder = Extract<PictureOrder, { type: "pictureStart" }>;
+type Order = PictureOrder | VideoOrder;
+type Report = PictureReport | VideoReport;
+type StartOrder = Extract<Order, { type: "pictureStart" | "videoStart" }>;
 
-const isStart = (order: PictureOrder): order is StartOrder => order.type === "pictureStart";
+const isStart = (order: Order): order is StartOrder =>
+  order.type === "pictureStart" || order.type === "videoStart";
 
-const isLastReport = (report: PictureReport, bytesLeft: number): boolean =>
-  report.type === "pictureFailed" || (report.type === "filePart" && bytesLeft === 0);
+const isFailure = (report: Report): boolean =>
+  report.type === "pictureFailed" || report.type === "videoFailed";
 
-/** Opens Flow for each picture and carries the messages between the app and the page. */
-export const connectFlowDesk: OnConnected<PictureOrder, PictureReport> = (send) =>
-  createSiteDesk<PictureOrder, StartOrder>({
-    follow: ({ end, order: { flowProject, id }, tabId }) => {
+const isLastReport = (report: Report, bytesLeft: number): boolean =>
+  isFailure(report) || (report.type === "filePart" && bytesLeft === 0);
+
+const waitsForPress = (report: Report): boolean =>
+  (report.type === "pictureStep" || report.type === "videoStep") &&
+  report.step === "waitingForPress";
+
+/** Opens Flow for each picture or video and carries the messages between the app and the page. */
+export const connectFlowDesk: OnConnected<Order, Report> = (send) =>
+  createSiteDesk<Order, StartOrder>({
+    follow: ({ end, order: { flowProject, id, type }, tabId }) => {
       let bytesLeft = 0;
 
-      const report = (message: PictureReport): void => {
-        if (message.type === "pictureFile") {
+      const report = (message: Report): void => {
+        if (message.type === "pictureFile" || message.type === "videoFile") {
           bytesLeft = message.file.bytes;
         } else if (message.type === "filePart") {
           bytesLeft -= atob(message.data).length;
-        } else if (message.type === "pictureStep" && message.step === "waitingForPress") {
+        } else if (waitsForPress(message)) {
           void showTab(tabId);
         }
         send(message);
         if (isLastReport(message, bytesLeft)) {
-          end(message.type === "pictureFailed" ? "failed" : "done");
+          end(isFailure(message) ? "failed" : "done");
         }
       };
 
@@ -45,7 +56,8 @@ export const connectFlowDesk: OnConnected<PictureOrder, PictureReport> = (send) 
         if (flowProject === undefined) {
           void saveTestProject(path);
         } else {
-          send({ id, path, type: "flowProjectOpened" });
+          const opened = type === "videoStart" ? "videoProjectOpened" : "flowProjectOpened";
+          send({ id, path, type: opened });
         }
       };
 
@@ -69,7 +81,11 @@ export const connectFlowDesk: OnConnected<PictureOrder, PictureReport> = (send) 
           case "flowProjectOpened":
           case "pictureFailed":
           case "pictureFile":
-          case "pictureStep": {
+          case "pictureStep":
+          case "videoFailed":
+          case "videoFile":
+          case "videoProjectOpened":
+          case "videoStep": {
             report(message);
           }
         }
@@ -80,9 +96,15 @@ export const connectFlowDesk: OnConnected<PictureOrder, PictureReport> = (send) 
       };
     },
     isStart,
-    isStop: ({ type }) => type === "pictureStop",
-    onFailed: (id, problem) => {
-      send({ id, isWarning: false, problem, type: "pictureFailed" });
+    isStop: ({ type }) => type === "pictureStop" || type === "videoStop",
+    // The composer keeps frames and settings, so a video starts on a page that was loaded anew.
+    needsFreshPage: ({ type }) => type === "videoStart",
+    onFailed: ({ id, type }, problem) => {
+      send(
+        type === "videoStart"
+          ? { code: "page", id, isWarning: false, problem, type: "videoFailed" }
+          : { id, isWarning: false, problem, type: "pictureFailed" },
+      );
     },
     pathOf: ({ flowProject }) => flowPath(flowProject),
     portName: FLOW_PORT,

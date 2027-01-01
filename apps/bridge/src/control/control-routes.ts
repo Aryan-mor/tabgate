@@ -11,6 +11,7 @@ import {
   denyRequestSchema,
   unlockRequestSchema,
   updateSettingsSchema,
+  videoLimitRequestSchema,
 } from "@packages/control-api/requests";
 import { accountsSchema } from "@packages/protocol/accounts";
 import type { Controller } from "./control-security";
@@ -211,7 +212,16 @@ const updateRoutes = ({ shutdown, updates }: Controlled): ControlRoute[] => [
   },
 ];
 
-const programRoutes = ({ autostart, shutdown }: Controlled): ControlRoute[] => [
+const programRoutes = ({ autostart, shutdown, videos }: Controlled): ControlRoute[] => [
+  {
+    handle: async ({ request, response }) => {
+      const { maxPerRun } = await readControlBody(request, videoLimitRequestSchema);
+      videos.limit.write(maxPerRun);
+      done(response);
+    },
+    method: "PUT",
+    path: "/control/videos",
+  },
   // On its own, because reading it asks the system.
   {
     handle: async ({ response }) => {

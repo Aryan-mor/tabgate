@@ -33,6 +33,8 @@
     "./extension-link/pairing": "./src/extension-link/pairing.ts",
     "./extension-link/pairing-code": "./src/extension-link/pairing-code.ts",
     "./flow/flow-job": "./src/flow/flow-job.ts",
+    "./api/video-budget": "./src/api/videos/video-budget.ts",
+    "./api/video-store": "./src/api/videos/video-store.ts",
     "./gemini/gemini-job": "./src/gemini/gemini-job.ts",
     "./json-file": "./src/json-file.ts",
     "./keyed-door": "./src/keyed-door.ts",

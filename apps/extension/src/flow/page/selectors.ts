@@ -23,6 +23,23 @@ export const SELECTORS = {
   reference: 'img[alt="Ingredient image"]',
   settingChoice: '[role="radio"]',
   settings: 'button[aria-label="Settings trigger"]',
+  /** The settings popover, in both modes. This and the video entries were seen on 2027-01-01. */
+  settingsPanel: "flow-prompt-box-settings",
+  modeChoice: 'flow-toggles[aria-label="Mode"] [role="radio"]',
+  videoTypeChoice: 'flow-toggles[aria-label="Video type"] [role="radio"]',
+  videoRatioChoice: 'flow-toggles[aria-label="Aspect ratio"] [role="radio"]',
+  modelMenu: "flow-prompt-box-settings button.mat-mdc-menu-trigger",
+  modelOption: '[role="menu"] [role="menuitem"]',
+  pendingTile: "flow-pending-tile",
+  errorTile: "flow-error-tile",
+  /** Holds the message of an error tile, beside its icon and its Retry button. */
+  errorText: "flow-error-tile span",
+  videoThumbnail: "flow-video-tile img",
+  /** The video of an opened tile. */
+  editorVideo: "flow-scene-editor-canvas video",
+  toast: "mat-snack-bar-container",
+  /** Icons and buttons, whose names are not part of a message. */
+  decoration: "button, mat-icon",
   /** On the home page. Reported on 2026-12-29. */
   tab: '[role="tab"]',
   tile: "flow-grid-tile-container",
@@ -44,4 +61,6 @@ export const TEXTS = {
   /** The home page tab with that button. An icon's name may come before the label. */
   projectsTab: /^(?:[a-z0-9_]+\s*)?Projects$/,
   retry: /retry/i,
+  /** Where Flow serves the mp4 of a video. */
+  videoHost: "flow-content.google",
 } as const;

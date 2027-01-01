@@ -8,6 +8,9 @@ const CHROME = {
   unpaired: 'not paired. Run "tabgate pair" for a code',
 } as const;
 
+export const describeVideos = ({ maxPerRun, used }: ControlView["videos"]): string =>
+  `Videos of Flow in this run: ${used} of ${maxPerRun}`;
+
 export const describeApps = (apps: ControlView["apps"]): string[] =>
   apps.length === 0 ? ["No program is connected."] : apps.map(({ id, name }) => `${id}  ${name}`);
 
@@ -23,6 +26,7 @@ export const describeView = ({
   request,
   update,
   version,
+  videos,
   warnings,
 }: ControlView): string[] => [
   `tabgate ${version} is running at ${apiUrl}`,
@@ -30,6 +34,7 @@ export const describeView = ({
   `${activity.running ?? "No request is running."} (${activity.waiting} waiting)`,
   `Connected programs: ${apps.length}`,
   describeRecipes(learnedRecipes),
+  describeVideos(videos),
   accountsProblem ??
     (accounts.length > 0
       ? `Accounts: ${accounts.join(", ")}`

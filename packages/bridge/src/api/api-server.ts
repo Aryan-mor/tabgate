@@ -15,6 +15,7 @@ import { createRequestBook, type RequestTimes } from "./requests/request-book";
 import { findRoute } from "./route";
 import { createRoutes } from "./routes";
 import { createRunAnswerer } from "./run-answerer";
+import type { VideoOptions } from "./videos/ask-flow-video";
 
 export interface ApiDoor {
   activity: () => ApiActivity;
@@ -47,6 +48,8 @@ export interface ApiOptions {
   /** Changes how long requests with an id are kept. */
   requestTimes?: RequestTimes | undefined;
   token: string;
+  /** Without it, the API offers no videos. */
+  videos?: VideoOptions | undefined;
 }
 
 /**
@@ -66,6 +69,7 @@ export const serveApi = ({
   projects,
   requestTimes,
   token,
+  videos,
 }: ApiOptions): Promise<ApiDoor> => {
   const activity = createActivity(onActivity);
   let isClosing = false;
@@ -88,6 +92,7 @@ export const serveApi = ({
     projects: projectBook,
     requests,
     token,
+    videos,
   });
 
   const route = async (

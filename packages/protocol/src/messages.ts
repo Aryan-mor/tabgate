@@ -7,6 +7,7 @@ import {
   recipeRecordMessageSchema,
   recipesSyncMessageSchema,
 } from "./recipes";
+import { videoOrderSchema, videoReportSchema } from "./videos";
 
 /** 32 random bytes, or a SHA-256 signature, as hex. */
 const HEX_32_BYTES = /^[0-9a-f]{64}$/;
@@ -24,6 +25,7 @@ export const extensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alive") }),
   chatReportSchema,
   pictureReportSchema,
+  videoReportSchema,
   recipeRecordMessageSchema,
   recipeOutcomeMessageSchema,
 ]);
@@ -37,6 +39,7 @@ export const appMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("unpaired") }),
   chatOrderSchema,
   pictureOrderSchema,
+  videoOrderSchema,
   recipesSyncMessageSchema,
 ]);
 export type AppMessage = z.infer<typeof appMessageSchema>;

@@ -86,7 +86,9 @@ const workUntilUnpaired = async (
       case "chatStop":
       case "filePart":
       case "pictureStart":
-      case "pictureStop": {
+      case "pictureStop":
+      case "videoStart":
+      case "videoStop": {
         peer.receive(message);
         break;
       }

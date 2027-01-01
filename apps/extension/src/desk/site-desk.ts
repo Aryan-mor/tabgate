@@ -29,8 +29,10 @@ interface SiteDeskOptions<Order extends OrderBase, Start extends Order & StartBa
   follow: (job: OpenJob<Start>) => (rawMessage: unknown) => void;
   isStart: (order: Order) => order is Start;
   isStop: (order: Order) => boolean;
+  /** The job needs a page that shows nothing of an earlier job. */
+  needsFreshPage?: (order: Start) => boolean;
   /** The job ended without a result from the page. */
-  onFailed: (id: string, problem: string) => void;
+  onFailed: (order: Start, problem: string) => void;
   /** The address inside the site at which the job starts. */
   pathOf: (order: Start) => Promise<string>;
   portName: string;
@@ -61,6 +63,7 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
   follow,
   isStart,
   isStop,
+  needsFreshPage,
   onFailed,
   pathOf,
   portName,
@@ -82,7 +85,7 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
 
   const fail = (failed: Job<Order, Start>, problem: string): void => {
     if (job === failed) {
-      onFailed(failed.start.id, problem);
+      onFailed(failed.start, problem);
       end("failed");
     }
   };
@@ -175,7 +178,8 @@ export const createSiteDesk = <Order extends OrderBase, Start extends Order & St
   const open = async (current: Job<Order, Start>): Promise<void> => {
     try {
       current.path = await pathOf(current.start);
-      await attach(current, await openWorkTab(site, current.path, isStale));
+      const isFresh = isStale || needsFreshPage?.(current.start) === true;
+      await attach(current, await openWorkTab(site, current.path, isFresh));
     } catch (error) {
       fail(current, messageOf(error));
     }
