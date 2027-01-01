@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0
+
+Reload the extension in `chrome://extensions` after updating: an older extension does not know the
+new video orders.
+
+### Added
+
+- Videos in Flow: `POST /v1/videos/generations` (model `flow-video`) makes one 9:16, 8 second video
+  with Veo 3.1 Lite from a start frame, an optional end frame and a prompt, saves the mp4 and returns
+  its path. `GET /tabgate/v1/videos/{id}` finds it again after a restart.
+- A guard for credits: every request needs `allow_credits`, one run makes at most 10 videos
+  (`tabgate videos limit <n>`), the button is pressed at most once, and a request id is never sent
+  twice.
+- Errors with Flow's own words: `flow_policy`, `flow_quota`, `flow_failed` and `flow_timeout`, and
+  `video_limit` and `credits_not_allowed`.
+
+### Fixed
+
+- A picture job switches Flow back to image mode first.
+
 ## 0.4.2
 
 ### Fixed
